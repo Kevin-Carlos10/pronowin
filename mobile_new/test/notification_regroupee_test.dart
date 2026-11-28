@@ -5,7 +5,7 @@ import 'package:pronowin/features/notifications/presentation/providers/fcm_servi
 /// aussi (28 novembre 2026).
 ///
 /// Le serveur donne le même regroupement à l'annonce du résultat d'un match et
-/// au message personnel de fin de match (« fin-<match> »). En arrière-plan, le
+/// au message personnel de fin de match (`fin-<match>`). En arrière-plan, le
 /// téléphone remplace l'une par l'autre ; au premier plan, l'application en
 /// affiche elle-même une copie, qui prenait un identifiant à chaque message :
 /// les deux s'empilaient.

@@ -50,23 +50,26 @@ void main() {
 
   group('les règles du coupon', () {
     test('ajouter, retirer, remplacer dans un même match, et pas plus de dix', () {
-      final c = CouponNotifier();
+      final conteneur = ProviderContainer();
+      addTearDown(conteneur.dispose);
+      final c = conteneur.read(couponProvider.notifier);
+      List<SelectionCoupon> etat() => conteneur.read(couponProvider);
       expect(c.basculer(_sel('m1')), AjoutCoupon.ajoutee);
       expect(c.basculer(_sel('m1')), AjoutCoupon.retiree);
-      expect(c.debugState, isEmpty);
+      expect(etat(), isEmpty);
 
       c.basculer(_sel('m1'));
       // Un autre pronostic du même match remplace le premier : le serveur
       // refuserait les deux.
       expect(c.basculer(_sel('p-autre', match: 'm1', cote: 3)), AjoutCoupon.remplacee);
-      expect(c.debugState.single.pronosticId, 'p-autre');
+      expect(etat().single.pronosticId, 'p-autre');
 
       for (var i = 2; i <= couponMax; i++) {
         c.basculer(_sel('m$i'));
       }
-      expect(c.debugState.length, couponMax);
+      expect(etat().length, couponMax);
       expect(c.basculer(_sel('m99')), AjoutCoupon.plein);
-      expect(c.debugState.length, couponMax);
+      expect(etat().length, couponMax);
     });
   });
 

@@ -41,7 +41,7 @@ class LigneMatchCompacte extends ConsumerWidget {
     final dom = m.homeScore ?? 0, ext = m.awayScore ?? 0;
 
     final etat = enDirect
-        ? libelleMinuteDirect(context, m.elapsed)
+        ? libelleMinuteDirect(context, m.elapsed, phase: m.phase)
         : termine
             ? tr(context, "Terminé")
             : DateFormat('HH:mm').format(m.matchDate);

@@ -1050,7 +1050,7 @@ class _ScoreCenter extends StatelessWidget {
               const SizedBox(height: 4),
               // La minute (« 67' ») plutôt que « En direct » : la carte le
               // disait déjà avec la pastille LIVE.
-              Text(libelleMinuteDirect(context, match.elapsed),
+              Text(libelleMinuteDirect(context, match.elapsed, phase: match.phase),
                   key: const Key('minute-direct'),
                   style: TextStyle(
                       color: context.cl.error,

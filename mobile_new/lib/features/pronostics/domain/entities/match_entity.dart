@@ -34,6 +34,11 @@ class MatchEntity extends Equatable {
   /// (vidéos du 8 novembre 2026) : sans la minute, impossible de savoir si un
   /// 0-0 en direct est à la 5e ou à la 85e.
   final int? elapsed;
+
+  /// La phase du direct selon la source : « HT » à la mi-temps, « BT » à la
+  /// pause avant la prolongation, « P » aux tirs au but (28 novembre 2026).
+  /// Sans elle, une carte affichait « 45' » pendant toute la mi-temps.
+  final String? phase;
   final PredictionType predictionType;
   final String _predictionLabel;
   final String? predictionLabelEn;
@@ -92,6 +97,7 @@ class MatchEntity extends Equatable {
     this.homeScore,
     this.awayScore,
     this.elapsed,
+    this.phase,
     required this.predictionType,
     required String predictionLabel,
     this.predictionLabelEn,
@@ -124,6 +130,7 @@ class MatchEntity extends Equatable {
     homeTeamLogo: homeTeamLogo, awayTeamLogo: awayTeamLogo,
     matchDate: matchDate, status: status, homeScore: homeScore, awayScore: awayScore,
     elapsed: elapsed,
+    phase: phase,
     predictionType: predictionType, predictionLabel: _predictionLabel,
     predictionLabelEn: predictionLabelEn,
     oddsRecommended: 0, oddsHome: 0, oddsDraw: 0, oddsAway: 0,
@@ -146,6 +153,7 @@ class MatchEntity extends Equatable {
     homeTeamLogo: homeTeamLogo, awayTeamLogo: awayTeamLogo,
     matchDate: matchDate, status: status, homeScore: homeScore, awayScore: awayScore,
     elapsed: elapsed,
+    phase: phase,
     predictionType: PredictionType.other, predictionLabel: a._predictionLabel,
     predictionLabelEn: a.predictionLabelEn,
     oddsRecommended: a.oddsRecommended, oddsHome: oddsHome, oddsDraw: oddsDraw, oddsAway: oddsAway,

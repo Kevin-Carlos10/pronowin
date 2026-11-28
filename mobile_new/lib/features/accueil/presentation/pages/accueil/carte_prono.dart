@@ -190,7 +190,7 @@ class _PronosticCard extends ConsumerWidget {
                       children: [
                         _LivePulseDot(),
                         SizedBox(width: 5),
-                        Text(libelleMinuteDirect(context, minuteDirect(prono), repli: 'LIVE'),
+                        Text(libelleMinuteDirect(context, minuteDirect(prono), phase: phaseDirect(prono), repli: 'LIVE'),
                             style: TextStyle(
                                 color: context.cl.error,
                                 fontSize: 11,

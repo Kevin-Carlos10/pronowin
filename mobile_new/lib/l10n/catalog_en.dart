@@ -2169,4 +2169,7 @@ const englishMessages = <String, String>{
   "Le coupon est plein : {arg0} sélections au plus.": "The slip is full: {arg0} selections at most.",
   "Choisis au moins deux sélections ci-dessous, ou depuis la fiche d’un match.": "Choose at least two selections below, or from a match page.",
   "Ton coupon ({arg0})": "Your slip ({arg0})",
+  "MT": "HT",
+  "Pause": "Break",
+  "TAB": "Pens",
 };

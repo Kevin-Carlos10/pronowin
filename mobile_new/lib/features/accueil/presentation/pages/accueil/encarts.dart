@@ -223,7 +223,7 @@ class _FavoriteTile extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(4),
                     ),
                     // La minute quand on la connaît, comme Sofascore.
-                    child: Text(libelleMinuteDirect(context, minuteDirect(fav), repli: 'LIVE'),
+                    child: Text(libelleMinuteDirect(context, minuteDirect(fav), phase: phaseDirect(fav), repli: 'LIVE'),
                         style: TextStyle(
                             color: context.cl.error,
                             fontSize: 11,
