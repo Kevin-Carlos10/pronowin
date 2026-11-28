@@ -62,6 +62,9 @@ class SelectionCombine {
   final String? awayTeam;
   final DateTime? matchDate;
   final String? matchStatus;
+  /// La minute et la phase du direct (« HT »…), pour le ticket (28 novembre 2026).
+  final int? minute;
+  final String? phase;
   final int? homeScore;
   final int? awayScore;
 
@@ -69,6 +72,7 @@ class SelectionCombine {
     required this.id, this.pronosticId, this.libre = false, this.libreMatch, this.libreSelection,
     required this.cote, this.note = 1, this.result, this.annulee = false, String? predictionLabel,
     this.predictionLabelEn, this.matchId, this.homeTeam, this.awayTeam, this.matchDate, this.matchStatus,
+    this.minute, this.phase,
     this.homeScore, this.awayScore,
   }) : _predictionLabel = predictionLabel;
 
@@ -102,6 +106,8 @@ class SelectionCombine {
       awayTeam:        m == null ? null : nomEquipe(m['away_team'] as String? ?? ''),
       matchDate:       DateTime.tryParse(m?['match_date'] as String? ?? '')?.toLocal(),
       matchStatus:     m?['status'] as String?,
+      minute:          (m?['elapsed'] as num?)?.toInt(),
+      phase:           m?['phase'] as String?,
       homeScore:       (m?['home_score'] as num?)?.toInt(),
       awayScore:       (m?['away_score'] as num?)?.toInt(),
     );
@@ -178,6 +184,9 @@ class BankrollBet {
   final String? awayTeamLogo;
   /// 'upcoming' | 'live' | 'finished', comme partout ; nul côté serveur ancien.
   final String? matchStatus;
+  /// La minute et la phase du direct (« HT »…), pour le ticket (28 novembre 2026).
+  final int?    minute;
+  final String? phase;
   final int?    homeScore;
   final int?    awayScore;
   final String _predictionLabel;
@@ -222,6 +231,8 @@ class BankrollBet {
     this.homeTeamLogo,
     this.awayTeamLogo,
     this.matchStatus,
+    this.minute,
+    this.phase,
     this.homeScore,
     this.awayScore,
     required String predictionLabel,
@@ -256,6 +267,8 @@ class BankrollBet {
     homeTeamLogo:    (j['match'] as Map)['home_team_logo'] as String?,
     awayTeamLogo:    (j['match'] as Map)['away_team_logo'] as String?,
     matchStatus:     (j['match'] as Map)['status'] as String?,
+    minute:          ((j['match'] as Map)['elapsed'] as num?)?.toInt(),
+    phase:           (j['match'] as Map)['phase'] as String?,
     homeScore:       ((j['match'] as Map)['home_score'] as num?)?.toInt(),
     awayScore:       ((j['match'] as Map)['away_score'] as num?)?.toInt(),
     predictionLabel: j['prediction_label'] as String,

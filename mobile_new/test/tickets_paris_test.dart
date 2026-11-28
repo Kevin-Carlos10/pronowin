@@ -28,7 +28,7 @@ void main() {
         'created_at': iso(pose), 'settled_at': result == null ? null : iso(pose),
         'match': {'id': 'm$id', 'home_team': 'Dom $id', 'away_team': 'Ext $id', 'league': 'Ligue 1',
           'match_date': iso(maintenant.add(const Duration(hours: 3))), 'status': status,
-          'home_score': dom, 'away_score': ext},
+          'home_score': dom, 'away_score': ext, 'elapsed': status == 'live' ? 63 : null},
         'prediction_label': 'Victoire Dom $id', 'confidence_score': 4,
       };
 
@@ -86,7 +86,7 @@ void main() {
     // d'hier ferme la marche.
     expect(y('combine-c1') < y('pari-1'), isTrue);
     expect(y('pari-1') < y('pari-2'), isTrue);
-    expect(find.descendant(of: find.byKey(const Key('pari-1')), matching: find.text('En direct')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('pari-1')), matching: find.text("En direct · 63'")), findsOneWidget);
     expect(find.descendant(of: find.byKey(const Key('pari-2')), matching: find.text('Gagné')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const Key('combine-c1')), matching: find.text('2 sélections · 1 sur 2 terminées')),
         findsOneWidget);

@@ -69,6 +69,9 @@ export const getBankroll = async (req: AuthRequest, res: Response) => {
           status:         statutPublic(b.pronostic.match.status),
           home_score:     b.pronostic.match.homeScore,
           away_score:     b.pronostic.match.awayScore,
+          // La minute et la phase du direct (28 novembre 2026) : le ticket
+          // d'un pari dit « 63' » ou « MT », pas seulement « En direct ».
+          ...directDe(b.pronostic.match),
         },
         prediction_label: b.pronostic.predictionLabel,
         prediction_label_en: b.pronostic.predictionLabelEn ?? null,
@@ -122,6 +125,7 @@ function combinePourApi(c: Awaited<ReturnType<typeof combines.lireCombines>>[num
         status:      statutPublic(l.pronostic.match.status),
         home_score:  l.pronostic.match.homeScore,
         away_score:  l.pronostic.match.awayScore,
+        ...directDe(l.pronostic.match),
       } : null,
     })),
   };
@@ -378,6 +382,13 @@ export const adminGetBankrollDetail = async (req: AdminRequest, res: Response) =
     });
   } catch (e: any) { repondreErreur(res, e); }
 };
+
+/** La minute et la phase d'un match en direct ; rien hors direct. */
+function directDe(m: { status: string; elapsedMinutes: number | null; phase: string | null }) {
+  return m.status === 'LIVE'
+    ? { elapsed: m.elapsedMinutes ?? null, phase: m.phase ?? null }
+    : { elapsed: null, phase: null };
+}
 
 /** Le statut d'un match tel que l'application le lit partout. */
 function statutPublic(statut: string): 'live' | 'finished' | 'upcoming' {

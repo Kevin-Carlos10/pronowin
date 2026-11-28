@@ -7,6 +7,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/team_logo_widget.dart';
 import '../../../../shared/utils/devise.dart';
 import '../../../../shared/utils/montant.dart';
+import '../../../pronostics/presentation/widgets/minute_direct.dart';
 import '../pages/combines_pages.dart' show couleurResultat;
 import '../providers/bankroll_provider.dart';
 
@@ -50,7 +51,11 @@ class _EnTete extends StatelessWidget {
   final String type;
   final DateTime date;
   final _Etat etat;
-  const _EnTete({required this.type, required this.date, required this.etat});
+  /// En direct : la minute et la phase (28 novembre 2026), « 63' » ou « MT »
+  /// à côté de « En direct ».
+  final int? minute;
+  final String? phase;
+  const _EnTete({required this.type, required this.date, required this.etat, this.minute, this.phase});
 
   @override
   Widget build(BuildContext context) {
@@ -74,7 +79,10 @@ class _EnTete extends StatelessWidget {
             Container(width: 6, height: 6, decoration: BoxDecoration(color: couleur, shape: BoxShape.circle)),
             const SizedBox(width: 4),
           ],
-          Text(_libelle(context, etat),
+          Text(
+            etat == _Etat.direct && (minute != null || phase != null)
+                ? '${_libelle(context, etat)} · ${libelleMinuteDirect(context, minute, phase: phase)}'
+                : _libelle(context, etat),
             style: TextStyle(color: couleur, fontSize: 11, fontWeight: FontWeight.w700)),
         ]),
       ),
@@ -175,7 +183,7 @@ class TicketPari extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           decoration: _cadre(context, couleur),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            _EnTete(type: tr(context, "Simple"), date: b.createdAt, etat: etat),
+            _EnTete(type: tr(context, "Simple"), date: b.createdAt, etat: etat, minute: b.minute, phase: b.phase),
             const SizedBox(height: 10),
             if (b.league.isNotEmpty)
               Text(b.league, maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -234,7 +242,10 @@ class TicketCombine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = combine;
-    final direct = c.selections.any((l) => l.matchStatus == 'live' && l.result == null && !l.annulee);
+    final enDirect = [for (final l in c.selections) if (l.matchStatus == 'live' && l.result == null && !l.annulee) l];
+    final direct = enDirect.isNotEmpty;
+    // Une seule sélection en direct : sa minute ; plusieurs, « En direct ».
+    final seule = enDirect.length == 1 ? enDirect.first : null;
     final etat = _etatDe(c.result, direct: direct);
     final couleur = _couleur(context, etat);
     final devise = nomDevise(c.currency);
@@ -255,7 +266,7 @@ class TicketCombine extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           decoration: _cadre(context, couleur),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            _EnTete(type: tr(context, "Combiné"), date: c.createdAt, etat: etat),
+            _EnTete(type: tr(context, "Combiné"), date: c.createdAt, etat: etat, minute: seule?.minute, phase: seule?.phase),
             const SizedBox(height: 10),
             Row(children: [
               Expanded(child: Text(tr(context, "{arg0} sélections · {arg1} sur {arg0} terminées", [n, terminees]),
