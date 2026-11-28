@@ -2,7 +2,9 @@ import 'package:pronowin/l10n/app_strings.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../shared/utils/devise.dart';
 import '../../../../shared/utils/bilan_paris.dart';
 import '../providers/compte_provider.dart';
 import '../../../../shared/utils/rafraichir.dart';
@@ -69,8 +71,12 @@ class _StatsBody extends StatelessWidget {
     final serie       = (stats['serie_gagnante']    as num?)?.toInt()  ?? 0;
     final bestSerie   = (stats['meilleure_serie']   as num?)?.toInt()  ?? 0;
     final roi         = (stats['roi']               as num?)?.toDouble() ?? 0.0;
-    final profitNet   = (stats['profit_net']        as num?)?.toInt()  ?? 0;
-    final totalMise   = (stats['total_mise']        as num?)?.toInt()  ?? 0;
+    // Le serveur donne la devise de la bankroll et des montants à sa précision
+    // (28 novembre 2026) : l'écran écrivait « F » partout, coupait les
+    // centimes des euros et perdait le signe d'un profit négatif.
+    final profitNet   = (stats['profit_net']        as num?)?.toDouble() ?? 0.0;
+    final totalMise   = (stats['total_mise']        as num?)?.toDouble() ?? 0.0;
+    final devise      = nomDevise(stats['devise'] as String? ?? 'XOF');
     final bestOdds    = (stats['meilleure_cote']    as num?)?.toDouble() ?? 0.0;
     final history     = (stats['bankroll_history']  as List<dynamic>?) ?? [];
     final leagues     = (stats['league_stats']      as List<dynamic>?) ?? [];
@@ -98,17 +104,17 @@ class _StatsBody extends StatelessWidget {
               value: '${roi >= 0 ? '+' : ''}${roi.toStringAsFixed(1)}%',
               icon: Icons.trending_up_rounded,
               color: roi >= 0 ? context.cl.success : context.cl.error,
-              sub: tr(context, "Gain net pour 100 F misés"),
+              sub: tr(context, "Gain net pour 100 {arg0} misés", [devise]),
             )),
           ]),
           const SizedBox(height: 10),
           Row(children: [
             Expanded(child: _KpiCard(
               label: tr(context, "Profit net"),
-              value: '${profitNet >= 0 ? '+' : ''}${_fmt(profitNet)} F',
+              value: '${_signe(profitNet)}${_fmt(profitNet)} $devise',
               icon: Icons.account_balance_wallet_rounded,
               color: profitNet >= 0 ? context.cl.success : context.cl.error,
-              sub: tr(context, "Misé : {arg0} F", [_fmt(totalMise)]),
+              sub: tr(context, "Misé : {arg0} {arg1}", [_fmt(totalMise), devise]),
             )),
             const SizedBox(width: 10),
             Expanded(child: _KpiCard(
@@ -143,7 +149,7 @@ class _StatsBody extends StatelessWidget {
             const SizedBox(height: 24),
             _SectionTitle(tr(context, "ÉVOLUTION BANKROLL (30 JOURS)")),
             const SizedBox(height: 12),
-            _BankrollChart(history: history),
+            _BankrollChart(history: history, devise: devise),
           ],
 
           // ── Stats par ligue ───────────────────────────────────────────────
@@ -160,12 +166,19 @@ class _StatsBody extends StatelessWidget {
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-String _fmt(int v) {
+/// Un montant court, sans signe : « 79K », « 1,2M », « 850 » ; au centime
+/// sous mille quand il en a (« 5,50 € »).
+String _fmt(num v) {
   final abs = v.abs();
-  if (abs >= 1000000) return '${(abs / 1000000).toStringAsFixed(1)}M';
+  final virgule = Intl.defaultLocale?.startsWith('en') == true ? '.' : ',';
+  if (abs >= 1000000) return '${(abs / 1000000).toStringAsFixed(1).replaceAll('.', virgule)}M';
   if (abs >= 1000)    return '${(abs / 1000).toStringAsFixed(0)}K';
-  return abs.toString();
+  return abs == abs.roundToDouble() ? abs.round().toString() : abs.toStringAsFixed(2).replaceAll('.', virgule);
 }
+
+/// Le signe d'un montant : « + » au-dessus de zéro, « − » en dessous. Le
+/// profit négatif s'écrivait sans son moins, seulement en rouge.
+String _signe(num v) => v > 0 ? '+' : v < 0 ? '−' : '';
 
 class _SectionTitle extends StatelessWidget {
   final String text;
@@ -218,7 +231,8 @@ class _KpiCard extends StatelessWidget {
 // ─── Graphe évolution bankroll ────────────────────────────────────────────────
 class _BankrollChart extends StatelessWidget {
   final List<dynamic> history;
-  const _BankrollChart({required this.history});
+  final String devise;
+  const _BankrollChart({required this.history, required this.devise});
 
   @override
   Widget build(BuildContext context) {
@@ -258,7 +272,7 @@ class _BankrollChart extends StatelessWidget {
             showTitles: true,
             reservedSize: 52,
             getTitlesWidget: (v, _) => Text(
-              '${_fmt(v.toInt())} F',
+              '${v < 0 ? '−' : ''}${_fmt(v)} $devise',
               style: TextStyle(fontSize: 11, color: context.cl.textS),
             ),
           )),
@@ -299,7 +313,7 @@ class _BankrollChart extends StatelessWidget {
         lineTouchData: LineTouchData(
           touchTooltipData: LineTouchTooltipData(
             getTooltipItems: (spots) => spots.map((s) => LineTooltipItem(
-              '${_fmt(s.y.toInt())} F',
+              '${s.y < 0 ? '−' : ''}${_fmt(s.y)} $devise',
               const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
             )).toList(),
           ),
