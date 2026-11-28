@@ -208,6 +208,19 @@ describe('de bout en bout : les trois écrans disent la même chose que le bande
     expect(stats.paris_perdus).toBe(1);
   });
 
+  it("en euros : la devise est donnée, et les centimes restent", async () => {
+    _base.users.set('u2', { id: 'u2', pseudo: 'Parieuse' });
+    _base.bankrolls.set('b2', { id: 'b2', userId: 'u2', totalBudget: 100, currentBalance: 105.5, currency: 'EUR' });
+    _base.bankrollBets.set('e1', {
+      id: 'e1', bankrollId: 'b2', pronosticId: 'p-e1', stakedAmount: 10, suggestedAmount: 10, oddsUsed: 1.55,
+      potentialGain: 15.5, result: 'WIN', profit: 5.5, settledAt: new Date(), createdAt: new Date(),
+    });
+    const reponse: any = { json: jest.fn() };
+    reponse.status = jest.fn(() => reponse);
+    await statistiquesProfil({ userId: 'u2' } as any, reponse);
+    expect(reponse.json.mock.calls[0][0]).toMatchObject({ devise: 'EUR', profit_net: 5.5, total_mise: 10 });
+  });
+
   it('sans bankroll : des statistiques vides, pas une erreur', async () => {
     const reponse: any = { json: jest.fn() };
     reponse.status = jest.fn(() => reponse);

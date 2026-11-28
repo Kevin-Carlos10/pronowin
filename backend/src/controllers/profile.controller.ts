@@ -9,6 +9,7 @@ import { estMajeur, AGE_MINIMUM } from '../utils/age';
 import { repondreErreur } from '../utils/erreurs';
 import { revoquer } from '../services/apple_auth';
 import { historiqueSolde, resultatsRegles, totaux } from '../services/bankroll_historique';
+import { soldeExact } from '../services/bankroll_journal';
 
 /**
  * PATCH /profile/notification-prefs
@@ -429,8 +430,12 @@ export const getStats = async (req: AuthRequest, res: Response) => {
       referrals,
       // Enrichi
       roi,
-      profit_net:        Math.round(totalProfit),
-      total_mise:        Math.round(totalStaked),
+      // À la précision de la devise (28 novembre 2026) : arrondis à l'unité,
+      // les montants en euros perdaient leurs centimes, et l'écran les
+      // écrivait en « F » faute de connaître la devise.
+      profit_net:        soldeExact(totalProfit, bankroll?.currency),
+      total_mise:        soldeExact(totalStaked, bankroll?.currency),
+      devise:            bankroll?.currency ?? null,
       meilleure_cote:    Math.round(bestOdds * 100) / 100,
       meilleure_serie:   bestSerie,
       solde_actuel:      bankroll?.currentBalance ?? 0,
