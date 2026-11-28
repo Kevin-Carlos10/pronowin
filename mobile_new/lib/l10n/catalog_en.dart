@@ -2182,4 +2182,10 @@ const englishMessages = <String, String>{
   "Versé": "Paid out",
   "Placé le {arg0} · {arg1} sur {arg2} sélections terminées": "Placed {arg0} · {arg1} of {arg2} selections settled",
   "Reprendre dans le coupon ({arg0})": "Copy to slip ({arg0})",
+  "Ouvrir le coupon, {arg0} sélections": "Open the slip, {arg0} selections",
+  "Coupon": "Slip",
+  "Mes paris": "My bets",
+  "7 j": "7 d",
+  "30 j": "30 d",
+  "Sur les {arg0} paris les plus récents.": "Over the {arg0} most recent bets.",
 };

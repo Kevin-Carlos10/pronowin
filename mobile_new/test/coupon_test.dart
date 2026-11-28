@@ -15,6 +15,7 @@ import 'package:pronowin/features/bankroll/presentation/pages/combines_pages.dar
 import 'package:pronowin/features/bankroll/presentation/providers/bankroll_provider.dart';
 import 'package:pronowin/features/bankroll/presentation/providers/coupon_provider.dart';
 import 'package:pronowin/features/bankroll/presentation/widgets/bouton_coupon.dart';
+import 'package:pronowin/features/bankroll/presentation/widgets/coupon_flottant.dart';
 
 import 'aides/banc_ecran.dart';
 
@@ -138,5 +139,31 @@ void main() {
     expect(envoi.corps['selections'], [{'pronostic_id': 'm1'}, {'pronostic_id': 'p-autre'}]);
     expect(refTest.read(couponProvider), isEmpty);
     await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('le bouton « Coupon (N) » : absent coupon vide, puis mène au coupon', (t) async {
+    late WidgetRef refTest;
+    await t.pumpWidget(ProviderScope(
+      overrides: [sansPariProvider.overrideWithValue(false)],
+      child: MaterialApp.router(theme: AppTheme.light, routerConfig: GoRouter(routes: [
+        GoRoute(path: '/', builder: (_, _) => Scaffold(body: Center(child: Consumer(builder: (_, ref, _) {
+          refTest = ref;
+          return const CouponFlottant();
+        })))),
+        GoRoute(path: '/bankroll/combine/nouveau', builder: (_, _) => const Scaffold(body: Text('page coupon'))),
+      ])),
+    ));
+    expect(find.byKey(const Key('coupon-flottant')), findsNothing);
+    refTest.read(couponProvider.notifier)
+      ..basculer(_sel('m1'))
+      ..basculer(_sel('m2'));
+    // L'apparition est animée : une image pour la lancer, puis sa durée.
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('coupon-flottant')), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    await t.tap(find.byKey(const Key('coupon-flottant')));
+    await t.pumpAndSettle();
+    expect(find.text('page coupon'), findsOneWidget);
   });
 }

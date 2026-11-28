@@ -347,6 +347,11 @@ class _BankrollView extends StatelessWidget {
           // accessible ; il n'est plus à portée de pouce distrait.
           const SizedBox(height: 24),
 
+          // ── Le bilan de la période (28 novembre 2026) ─────────────────
+          _BilanPeriode(bankroll: bankroll)
+            .animate(delay: 150.ms).fadeIn(duration: 300.ms),
+          const SizedBox(height: 14),
+
           // ── Filtres ───────────────────────────────────────────────────
           _FilterRow(
             filter:   filter,
@@ -611,6 +616,113 @@ class _BalanceChart extends StatelessWidget {
     if (v.abs() >= 1000000) return '${(v / 1000000).toStringAsFixed(1)}M';
     if (v.abs() >= 1000)    return '${(v / 1000).toStringAsFixed(0)}k';
     return v.toStringAsFixed(0);
+  }
+}
+
+// ── Bilan de la période ───────────────────────────────────────────────────────
+enum _Periode { semaine, mois, tout }
+
+/// Le bilan des paris d'une période, en tête de la liste (28 novembre 2026) :
+/// combien de paris, combien misé, quel résultat net — comme les
+/// « statistiques de la période » de l'historique des opérateurs. Paris
+/// simples et combinés, couvertures comprises.
+///
+/// Il se calcule sur les paris que l'écran a reçus : quand la liste est
+/// tronquée et ne remonte pas jusqu'au début de la période, il le dit.
+class _BilanPeriode extends StatefulWidget {
+  final BankrollData bankroll;
+  const _BilanPeriode({required this.bankroll});
+
+  @override
+  State<_BilanPeriode> createState() => _BilanPeriodeState();
+}
+
+class _BilanPeriodeState extends State<_BilanPeriode> {
+  _Periode _periode = _Periode.mois;
+
+  @override
+  Widget build(BuildContext context) {
+    final b = widget.bankroll;
+    final maintenant = DateTime.now();
+    final debut = switch (_periode) {
+      _Periode.semaine => maintenant.subtract(const Duration(days: 7)),
+      _Periode.mois    => maintenant.subtract(const Duration(days: 30)),
+      _Periode.tout    => null,
+    };
+    bool dedans(DateTime d) => debut == null || !d.isBefore(debut);
+    final paris = b.bets.where((x) => dedans(x.createdAt)).toList();
+    final combines = b.combines.where((x) => dedans(x.createdAt)).toList();
+    final n = paris.length + combines.length;
+    final enCours = paris.where((x) => x.result == null).length + combines.where((x) => x.result == null).length;
+    // Misé : les mises, et les couvertures enregistrées.
+    final mise = paris.fold<double>(0, (t, x) => t + x.stakedAmount + (x.couvertureEnregistree?.mise ?? 0))
+        + combines.fold<double>(0, (t, x) => t + x.stakedAmount + (x.couvertureEnregistree?.mise ?? 0));
+    final net = paris.fold<double>(0, (t, x) => t + (x.resultatNet ?? x.profit ?? 0))
+        + combines.fold<double>(0, (t, x) => t + (x.resultatNet ?? 0));
+    // La liste reçue s'arrête avant le début de la période : le bilan ne
+    // porte que sur ce qu'elle contient.
+    final plusAncien = b.bets.isEmpty ? null : b.bets.map((x) => x.createdAt).reduce((a, c) => a.isBefore(c) ? a : c);
+    final partiel = b.historiqueTronque && (debut == null || (plusAncien != null && plusAncien.isAfter(debut)));
+    final devise = nomDevise(b.currency);
+
+    Widget chiffre(String libelle, String valeur, {Color? couleur, String? sous}) => Expanded(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(libelle, style: TextStyle(color: context.cl.textM, fontSize: 11)),
+        const SizedBox(height: 2),
+        Text(valeur, maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: TextStyle(color: couleur ?? context.cl.textP, fontSize: 14, fontWeight: FontWeight.w800)),
+        if (sous != null)
+          Text(sous, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: context.cl.textM, fontSize: 11)),
+      ]),
+    );
+
+    return Container(
+      key: const Key('bankroll-bilan-periode'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: context.cl.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: context.cl.border, width: 0.5)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text(tr(context, "Mes paris"),
+            style: TextStyle(color: context.cl.textP, fontSize: 15, fontWeight: FontWeight.w700))),
+          for (final (p, libelle) in [
+            (_Periode.semaine, tr(context, "7 j")),
+            (_Periode.mois, tr(context, "30 j")),
+            (_Periode.tout, tr(context, "Tout")),
+          ])
+            Padding(
+              padding: const EdgeInsets.only(left: 6),
+              child: ChoiceChip(
+                key: Key('bilan-periode-${p.name}'),
+                label: Text(libelle),
+                selected: _periode == p,
+                showCheckmark: false,
+                visualDensity: VisualDensity.compact,
+                labelStyle: TextStyle(fontSize: 12, fontWeight: FontWeight.w700,
+                  color: _periode == p ? context.cl.accent : context.cl.textS),
+                onSelected: (_) => setState(() => _periode = p),
+              ),
+            ),
+        ]),
+        const SizedBox(height: 12),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          chiffre(tr(context, "Paris"), '$n',
+            sous: enCours > 0 ? tr(context, "{arg0} en cours", [enCours]) : null),
+          chiffre(tr(context, "Misé"), '${montantExact(mise)} $devise'),
+          chiffre(tr(context, "Résultat net"), '${net > 0 ? '+' : ''}${montantExact(net)} $devise',
+            couleur: net > 0 ? context.cl.success : net < 0 ? context.cl.error : null),
+        ]),
+        if (partiel) ...[
+          const SizedBox(height: 8),
+          Text(tr(context, "Sur les {arg0} paris les plus récents.", [b.parisAffiches]),
+            key: const Key('bilan-periode-partiel'),
+            style: TextStyle(color: context.cl.textM, fontSize: 11)),
+        ],
+      ]),
+    );
   }
 }
 

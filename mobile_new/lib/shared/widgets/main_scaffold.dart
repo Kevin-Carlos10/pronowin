@@ -8,6 +8,7 @@ import '../../features/accueil/presentation/pages/accueil_page.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../../features/pronostics/presentation/pages/pronostics_page.dart';
 import '../../features/bankroll/presentation/pages/bankroll_page.dart';
+import '../../features/bankroll/presentation/widgets/coupon_flottant.dart';
 import '../../features/tutoriels/presentation/pages/tutoriels_page.dart';
 import '../../features/compte/presentation/pages/compte_page.dart';
 import 'bottom_nav_metrics.dart';
@@ -128,10 +129,19 @@ class _MainScaffoldState extends ConsumerState<MainScaffold>
           // qui n'alimente qu'un champ que personne ne lit se remet en service
           // tout seul le jour où quelqu'un le croit encore utile.
           Expanded(
-            child: PileOngletsParesseuse(
-              index:    _currentIndex,
-              children: _pages(loggedIn),
-            ),
+            child: Stack(children: [
+              Positioned.fill(child: PileOngletsParesseuse(
+                index:    _currentIndex,
+                children: _pages(loggedIn),
+              )),
+              // Le coupon combiné, à un geste sur tous les onglets dès qu'il
+              // n'est plus vide (28 novembre 2026).
+              Positioned(
+                right: 16,
+                bottom: bottomNavSpace(context, supplement: 10),
+                child: const CouponFlottant(),
+              ),
+            ]),
           ),
         ],
       )),

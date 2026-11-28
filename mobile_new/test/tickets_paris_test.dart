@@ -119,4 +119,23 @@ void main() {
     await t.pumpWidget(const SizedBox.shrink());
     await t.pump(const Duration(minutes: 1));
   });
+
+  testWidgets('le bilan de la période : paris, misé, résultat net ; 7 j, 30 j, tout', (t) async {
+    await monter(t, '/bankroll');
+    final bilan = find.byKey(const Key('bankroll-bilan-periode'));
+    await t.scrollUntilVisible(bilan, 300, scrollable: find.byType(Scrollable).first);
+    String texte() => find.descendant(of: bilan, matching: find.byType(Text)).evaluate()
+        .map((e) => (e.widget as Text).data ?? '').join(' | ');
+    // 30 jours : deux paris et le combiné, 2 500 misés, +800 sur le pari gagné.
+    expect(texte(), contains('3'));
+    expect(texte(), contains('2 500 FCFA'));
+    expect(texte(), contains('+800 FCFA'));
+    // 7 jours : pareil ici, tout est récent ; « Tout » aussi.
+    await t.tap(find.byKey(const Key('bilan-periode-tout')));
+    await t.pump();
+    expect(texte(), contains('+800 FCFA'));
+    expect(find.byKey(const Key('bilan-periode-partiel')), findsNothing);
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pump(const Duration(minutes: 1));
+  });
 }
