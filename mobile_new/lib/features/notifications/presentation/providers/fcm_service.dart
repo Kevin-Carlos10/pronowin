@@ -224,12 +224,21 @@ class FCMService {
     }
   }
 
+  /// L'identifiant de la copie locale : celui du regroupement quand le
+  /// serveur en donne un (28 novembre 2026). L'annonce d'un résultat et le
+  /// message personnel du même match portent le même : au premier plan aussi,
+  /// le second remplace le premier au lieu de s'empiler.
+  @visibleForTesting
+  static int idLocal(String? regroupement, int repli) =>
+      regroupement == null || regroupement.isEmpty ? repli : regroupement.hashCode & 0x7fffffff;
+
   static Future<void> _showLocal(RemoteMessage message) async {
     final notif = message.notification;
     if (notif == null) return;
+    final regroupement = notif.android?.tag;
 
     await _local.show(
-      message.hashCode,
+      idLocal(regroupement, message.hashCode),
       notif.title,
       notif.body,
       NotificationDetails(
@@ -241,6 +250,7 @@ class FCMService {
           priority:     Priority.high,
           icon:         '@mipmap/launcher_icon',
           styleInformation: BigTextStyleInformation(notif.body ?? ''),
+          tag:          regroupement,
         ),
         iOS: const DarwinNotificationDetails(
           presentAlert: true,
