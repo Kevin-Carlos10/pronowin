@@ -205,6 +205,13 @@ void main() {
       await t.pump(const Duration(minutes: 1));
     }
 
+    testWidgets('la bande s\'ouvre sur aujourd\'hui, pas trente jours en arrière (28 novembre 2026)', (t) async {
+      await monter(t);
+      // La pastille du jour se voit et se touche dès l'ouverture.
+      expect(find.text('Auj.').hitTestable(), findsOneWidget);
+      await demonter(t);
+    });
+
     testWidgets('« Aujourd\'hui » n\'apparaît qu\'une fois parti d\'aujourd\'hui', (t) async {
       await monter(t);
       expect(find.byKey(const Key('calendrier-pronos')), findsOneWidget);

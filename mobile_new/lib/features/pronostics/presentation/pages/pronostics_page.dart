@@ -867,11 +867,33 @@ class _DateScrollBar extends StatefulWidget {
 }
 
 class _DateScrollBarState extends State<_DateScrollBar> {
-  /// Largeur d'une pastille (52) et de l'espace qui la suit (8).
-  static const _largeurPastille = 52.0;
-  static const _pas = _largeurPastille + 8;
+  /// L'espace entre deux pastilles.
+  static const _ecart = 8.0;
+
+  /// La largeur d'une pastille, la même que celle qu'on dessine.
+  ///
+  /// Le calcul supposait 52 px quand la pastille en faisait 56 : le jour
+  /// choisi glissait de 4 px par pastille, une demi-pastille au trentième jour.
+  double _largeur(BuildContext context) =>
+      56 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.4);
 
   ScrollController get _ctrl => widget.scrollController;
+
+  /// Le décalage qui place le jour choisi au milieu d'une bande large de
+  /// [largeurVue].
+  double _decalagePour(BuildContext context, double largeurVue) {
+    final i = widget.dates.indexWhere((d) => _isSameDay(d, widget.selectedDate));
+    if (i < 0) return 0;
+    final l = _largeur(context);
+    return (i * (l + _ecart) + l / 2 - largeurVue / 2).clamp(0.0, double.infinity);
+  }
+
+  // La bande s'ouvre sur le jour choisi (28 novembre 2026). Sur un iPhone,
+  // elle s'ouvrait sur le vendredi d'il y a huit jours, aujourd'hui hors de
+  // l'écran (vidéo du 28 novembre) : le saut d'après la première image
+  // butait sur une longueur de liste estimée d'après les seules premières
+  // pastilles, et sur une largeur de pastille fausse. Toutes les pastilles
+  // sont désormais construites (`cacheExtent`), et la largeur est la bonne.
 
   @override
   void initState() {
@@ -889,11 +911,11 @@ class _DateScrollBarState extends State<_DateScrollBar> {
 
   /// Amène la pastille du jour choisi au milieu de la bande.
   void _centrer({required bool anime}) {
-    if (!mounted || !_ctrl.hasClients) return;
-    final i = widget.dates.indexWhere((d) => _isSameDay(d, widget.selectedDate));
-    if (i < 0) return;
+    // Une seule bande à la fois sur ce contrôleur : pendant une transition,
+    // `position` lèverait une erreur et le recentrage se perdrait.
+    if (!mounted || _ctrl.positions.length != 1) return;
     final position = _ctrl.position;
-    final cible = (i * _pas + _largeurPastille / 2 - position.viewportDimension / 2)
+    final cible = _decalagePour(context, position.viewportDimension)
         .clamp(0.0, position.maxScrollExtent);
     if (anime) {
       _ctrl.animateTo(cible, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
@@ -975,8 +997,12 @@ class _DateScrollBarState extends State<_DateScrollBar> {
         child: ListView.separated(
           controller: _ctrl,
           scrollDirection: Axis.horizontal,
+          // Toutes les pastilles construites : la longueur de la bande est
+          // alors exacte, et le saut vers le jour choisi ne bute plus sur une
+          // estimation.
+          cacheExtent: (widget.dates.length + 1) * (_largeur(context) + _ecart),
           itemCount: widget.dates.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 8),
+          separatorBuilder: (_, _) => const SizedBox(width: _ecart),
           itemBuilder: (_, i) {
             final date       = widget.dates[i];
             final isSelected = _isSameDay(date, widget.selectedDate);
@@ -998,7 +1024,7 @@ class _DateScrollBarState extends State<_DateScrollBar> {
               },
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
-                width: 56 * echelle.clamp(1.0, 1.4),
+                width: _largeur(context),
                 decoration: BoxDecoration(
                   color: isSelected
                       ? AppColors.primary
@@ -1034,14 +1060,25 @@ class _DateScrollBarState extends State<_DateScrollBar> {
                               ? Colors.white
                               : hasMatches ? context.cl.textP : context.cl.textM,
                           fontSize: 16, fontWeight: FontWeight.w700)),
-                        // Le nombre de matchs, à côté du jour.
+                        // Le nombre de matchs, à côté du jour, dans une
+                        // pastille teintée (28 novembre 2026) : collé au
+                        // quantième, « 21 59 » se lisait comme une heure.
                         if (hasMatches) ...[
-                          const SizedBox(width: 3),
-                          Text('$count',
+                          const SizedBox(width: 4),
+                          Container(
                             key: ValueKey('compte-$count'),
-                            style: TextStyle(
-                              color: isSelected ? Colors.white.withValues(alpha: 0.85) : context.cl.accent,
-                              fontSize: 11, fontWeight: FontWeight.w700)),
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? Colors.white.withValues(alpha: 0.22)
+                                  : context.cl.accent.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(6)),
+                            child: Text('$count',
+                              semanticsLabel: tr(context, "{arg0} matchs", [count]),
+                              style: TextStyle(
+                                color: isSelected ? Colors.white : context.cl.accent,
+                                fontSize: 11, fontWeight: FontWeight.w700, height: 1.1)),
+                          ),
                         ],
                       ]),
                     ),
