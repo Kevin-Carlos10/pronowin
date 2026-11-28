@@ -163,7 +163,9 @@ void main() {
         bankrollProvider.overrideWith((ref) async => bankroll([combine()])),
       ]);
       expect(find.byKey(const Key('bankroll-nouveau-combine')), findsOneWidget);
-      expect(find.text('2 sélections · cote 6.00'), findsOneWidget);
+      // Un ticket (28 novembre 2026) : l'avancement, et la cote dans sa pastille.
+      expect(t.widget<Text>(find.byKey(const Key('combine-avancement-c1'))).data, startsWith('2 sélections · '));
+      expect(find.text('6.00'), findsOneWidget);
       await t.tap(find.byKey(const Key('combine-c1')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('combine-entete-c1')), findsOneWidget);

@@ -7,11 +7,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import '../../../../core/network/dio_client.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../providers/bankroll_provider.dart';
 import '../widgets/section_combines.dart';
+import '../widgets/ticket_pari.dart';
 import '../../../../shared/widgets/bottom_nav_metrics.dart';
 import '../../../../shared/utils/devise.dart';
 import '../../../../shared/utils/montant.dart';
@@ -24,7 +24,7 @@ import '../../../../shared/utils/messages.dart';
 /// `refunded` manquait : un pari remboursé (PUSH) est tranché sans être ni
 /// gagné ni perdu, il n'apparaîtrait donc que sous « Tous ». Sa mise a pourtant
 /// été recréditée, et son absence des onglets le rendait introuvable.
-enum _BetFilter { all, pending, win, loss, refunded }
+enum _BetFilter { all, pending, win, loss, refunded, combines }
 
 class BankrollPage extends ConsumerStatefulWidget {
   const BankrollPage({super.key});
@@ -139,6 +139,21 @@ class _BankrollView extends StatelessWidget {
       case _BetFilter.refunded:
         return bankroll.bets.where((b) => b.result == 'PUSH').toList();
       case _BetFilter.all:     return bankroll.bets;
+      case _BetFilter.combines: return const [];
+    }
+  }
+
+  /// Les combinés que le filtre retient : ils rejoignent la liste des paris
+  /// (28 novembre 2026), au lieu d'une section à part sans filtre.
+  List<BankrollCombine> get _combinesFiltres {
+    final c = bankroll.combines;
+    switch (filter) {
+      case _BetFilter.pending:  return c.where((x) => x.result == null).toList();
+      case _BetFilter.win:      return c.where((x) => x.result == 'WIN').toList();
+      case _BetFilter.loss:     return c.where((x) => x.result == 'LOSS').toList();
+      case _BetFilter.refunded: return c.where((x) => x.result == 'PUSH').toList();
+      case _BetFilter.all:
+      case _BetFilter.combines: return c;
     }
   }
 
@@ -205,6 +220,10 @@ class _BankrollView extends StatelessWidget {
     final resultatNet = resume?.profitNet
         ?? bankroll.bets.fold<double>(0, (n, b) => n + (b.profit ?? 0));
     final filtered = _filtered;
+    final tickets = <({DateTime date, Widget ticket})>[
+      for (final b in filtered) (date: b.createdAt, ticket: TicketPari(bet: b)),
+      for (final c in _combinesFiltres) (date: c.createdAt, ticket: TicketCombine(combine: c)),
+    ]..sort((a, b) => b.date.compareTo(a.date));
 
     return CustomScrollView(slivers: [
       // ── AppBar ─────────────────────────────────────────────────────────────
@@ -312,8 +331,10 @@ class _BankrollView extends StatelessWidget {
             .animate(delay: 120.ms).fadeIn(duration: 300.ms),
 
           // ── Combinés (27 novembre 2026) ───────────────────────────────
+          // L'en-tête et son bouton seulement : les combinés sont dans la
+          // liste des paris, plus bas (28 novembre 2026).
           const SizedBox(height: 20),
-          SectionCombines(bankroll: bankroll)
+          SectionCombines(bankroll: bankroll, avecListe: false)
             .animate(delay: 140.ms).fadeIn(duration: 300.ms),
 
           // « Réinitialiser le solde » occupait ici toute la largeur, cerclé
@@ -335,23 +356,29 @@ class _BankrollView extends StatelessWidget {
             //
             // `settled.length - wins` comptait les remboursés parmi les perdus :
             // la pastille annonçait déjà un nombre que la liste ne montrait pas.
-            pending:  pending.length,
-            wins:     wins,
-            losses:   bankroll.bets.where((b) => b.result == 'LOSS').length,
-            refunded: bankroll.bets.where((b) => b.result == 'PUSH').length,
-            total:    bankroll.bets.length,
+            // Les combinés comptent avec les paris (28 novembre 2026).
+            pending:  pending.length + bankroll.combines.where((c) => c.result == null).length,
+            wins:     wins + bankroll.combines.where((c) => c.result == 'WIN').length,
+            losses:   bankroll.bets.where((b) => b.result == 'LOSS').length
+                    + bankroll.combines.where((c) => c.result == 'LOSS').length,
+            refunded: bankroll.bets.where((b) => b.result == 'PUSH').length
+                    + bankroll.combines.where((c) => c.result == 'PUSH').length,
+            combines: bankroll.combines.length,
+            total:    bankroll.bets.length + bankroll.combines.length,
             onFilter: onFilter,
           ).animate(delay: 160.ms).fadeIn(duration: 300.ms),
 
           const SizedBox(height: 12),
 
           // ── Liste filtrée ─────────────────────────────────────────────
-          if (filtered.isEmpty)
+          // Des tickets, paris simples et combinés mêlés, du plus récent au
+          // plus ancien (28 novembre 2026).
+          if (tickets.isEmpty)
             _EmptyFilter(filter: filter)
               .animate().fadeIn(duration: 300.ms)
           else
-            ...filtered.asMap().entries.map((e) =>
-              _BetCard(bet: e.value).animate(delay: Duration(milliseconds: e.key * 40))
+            ...tickets.asMap().entries.map((e) =>
+              e.value.ticket.animate(delay: Duration(milliseconds: (e.key * 40).clamp(0, 400)))
                 .fadeIn(duration: 280.ms)
                 .slideY(begin: 0.06, end: 0, duration: 280.ms),
             ),
@@ -707,7 +734,7 @@ class _DisciplineReminder extends StatelessWidget {
 // ── Filtres ───────────────────────────────────────────────────────────────────
 class _FilterRow extends StatelessWidget {
   final _BetFilter   filter;
-  final int pending, wins, losses, refunded, total;
+  final int pending, wins, losses, refunded, combines, total;
   final ValueChanged<_BetFilter> onFilter;
 
   const _FilterRow({
@@ -716,6 +743,7 @@ class _FilterRow extends StatelessWidget {
     required this.wins,
     required this.losses,
     required this.refunded,
+    this.combines = 0,
     required this.total,
     required this.onFilter,
   });
@@ -731,6 +759,8 @@ class _FilterRow extends StatelessWidget {
       // largeur d'un écran étroit pour ne rien apprendre.
       if (refunded > 0)
         (_BetFilter.refunded, tr(context, "Remboursés"), refunded, context.cl.textM),
+      if (combines > 0)
+        (_BetFilter.combines, tr(context, "Combinés"), combines, context.cl.info),
     ];
 
     return SingleChildScrollView(
@@ -790,6 +820,7 @@ class _EmptyFilter extends StatelessWidget {
       _BetFilter.win     => tr(context, "Aucun pari gagné pour l'instant"),
       _BetFilter.loss    => tr(context, "Aucun pari perdu 🎉"),
       _BetFilter.refunded => tr(context, "Aucun pari remboursé"),
+      _BetFilter.combines => tr(context, "Aucun combiné"),
       _BetFilter.all     => tr(context, "Aucun pari enregistré"),
     };
     return Container(
@@ -971,107 +1002,6 @@ class _StatChip extends StatelessWidget {
 }
 
 // ── Carte pari ────────────────────────────────────────────────────────────────
-class _BetCard extends StatelessWidget {
-  final BankrollBet bet;
-  const _BetCard({required this.bet});
-
-  @override
-  Widget build(BuildContext context) {
-    final isPending = bet.result == null;
-    final isWin     = bet.result == 'WIN';
-    final isPush    = bet.result == 'PUSH';
-    final color     = isPending ? context.cl.warning
-                    : isWin    ? context.cl.success
-                    : isPush   ? context.cl.info
-                    :             context.cl.error;
-    final icon      = isPending ? Icons.hourglass_empty_rounded
-                    : isWin    ? Icons.check_circle_rounded
-                    : isPush   ? Icons.replay_rounded
-                    :             Icons.cancel_rounded;
-
-    // Sans libellé, la carte s'annonçait « PSG – Marseille, Plus de 2.5,
-    // −1 000, +1 800 » : impossible de savoir si le pari est en cours, gagné
-    // ou perdu, ni ce que sont ces deux montants.
-    final etat = isPending ? tr(context, "en cours")
-               : isWin    ? tr(context, "gagné")
-               : isPush   ? tr(context, "remboursé")
-               :            tr(context, "perdu");
-    final montant = bet.profit != null
-        ? tr(context, "{arg0} de {arg1}", [bet.profit! >= 0 ? tr(context, "Gain") : tr(context, "Perte"), montantExact(bet.profit!.abs())])
-        : tr(context, "Gain potentiel {arg0}", [montantExact(bet.potentialGain)]);
-    // Une mise couverte se lit avec sa couverture (27 novembre 2026).
-    final couverture = bet.couvertureEnregistree;
-    final net = bet.resultatNet ?? bet.profit;
-
-    return Semantics(
-      button: true,
-      label: tr(context, "{arg0} contre {arg1}. {arg2}. Pari {arg3}. Mise {arg4}. {arg5}.{arg6}", [bet.homeTeam, bet.awayTeam, bet.displayPredictionLabel, etat, montantExact(bet.stakedAmount), montant, bet.aConfirmer ? tr(context, " Mise à confirmer.") : ""]),
-      excludeSemantics: true,
-      child: GestureDetector(
-      onTap: () => context.push('/bankroll/bet/${bet.id}', extra: bet),
-      child: Container(
-        margin:  const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color:  context.cl.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: color.withValues(alpha: isPending ? 0.25 : 0.35), width: 0.8)),
-        child: Row(children: [
-          Container(
-            width: 36, height: 36,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              shape: BoxShape.circle),
-            child: Icon(icon, color: color, size: 18)),
-          const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${bet.homeTeam} – ${bet.awayTeam}',
-              style: TextStyle(color: context.cl.textP, fontSize: 13,
-                  fontWeight: FontWeight.w600),
-              maxLines: 1, overflow: TextOverflow.ellipsis),
-            const SizedBox(height: 3),
-            Text(bet.displayPredictionLabel,
-              style: TextStyle(color: context.cl.textM, fontSize: 11)),
-            if (couverture != null) ...[
-              const SizedBox(height: 4),
-              Text(
-                tr(context, "Couverte : {arg0} sur « {arg1} »",
-                  [montantExact(couverture.mise), couverture.selection(AppStrings.of(context).locale.languageCode == 'en')]),
-                key: Key('pari-couverture-${bet.id}'),
-                maxLines: 2, overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: context.cl.success, fontSize: 11, fontWeight: FontWeight.w600)),
-            ],
-            // M1 : la question attend dans le détail du pari.
-            if (bet.aConfirmer) ...[
-              const SizedBox(height: 4),
-              Text(tr(context, "Mise à confirmer"),
-                style: TextStyle(color: AppColors.primaryBouton, fontSize: 11,
-                    fontWeight: FontWeight.w700)),
-            ],
-          ])),
-          const SizedBox(width: 8),
-          Flexible(child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text(tr(context, "Mise {arg0}", [montantExact(bet.stakedAmount)]),
-              style: TextStyle(color: context.cl.textP, fontSize: 12,
-                  fontWeight: FontWeight.w700)),
-            const SizedBox(height: 3),
-            if (net != null)
-              Text(
-                tr(context, "Net {arg0}", ['${net >= 0 ? '+' : ''}${montantExact(net)}']),
-                style: TextStyle(
-                  color: net >= 0 ? context.cl.success : context.cl.error,
-                  fontSize: 12, fontWeight: FontWeight.w700))
-            else
-              Text(tr(context, "Brut potentiel {arg0}", [montantExact(bet.potentialGain)]),
-                style: TextStyle(color: context.cl.textM, fontSize: 11)),
-          ])),
-        ]),
-      ),
-    ));
-  }
-}
-
 // ── Vue setup ─────────────────────────────────────────────────────────────────
 class _SetupView extends StatelessWidget {
   final VoidCallback onSetup;

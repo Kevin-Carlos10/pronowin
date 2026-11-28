@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:pronowin/l10n/app_strings.dart';
 
 import '../../../../core/config/sans_pari.dart';
@@ -454,6 +455,18 @@ class _DetailCombine extends ConsumerWidget {
     final couleur = couleurResultat(context, c.result);
     final sansPari = ref.watch(sansPariProvider);
     final couverture = sansPari || c.result != null ? null : ref.watch(couvertureCombineProvider(c.id)).valueOrNull;
+    final n = c.selections.length;
+    // Les sélections PronoWin dont le match n'a pas commencé : celles qu'on
+    // peut reprendre dans un nouveau coupon (28 novembre 2026, comme
+    // « Dupliquer le coupon » chez les opérateurs). Une sélection libre n'a
+    // pas de date : elle ne se reprend pas.
+    final maintenant = DateTime.now();
+    final aReprendre = [
+      for (final l in c.selections)
+        if (!l.libre && l.pronosticId != null && l.result == null && !l.annulee
+            && l.matchStatus != 'live' && l.matchStatus != 'finished'
+            && (l.matchDate?.isAfter(maintenant) ?? false)) l,
+    ];
 
     return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
       Container(
@@ -485,7 +498,18 @@ class _DetailCombine extends ConsumerWidget {
               fontSize: 16, fontWeight: FontWeight.w800)),
         ]),
       ),
-      const SizedBox(height: 16),
+      const SizedBox(height: 8),
+      // Quand et où il en est, comme l'en-tête d'un ticket.
+      Row(children: [
+        Icon(Icons.schedule_rounded, size: 14, color: context.cl.textM),
+        const SizedBox(width: 6),
+        Expanded(child: Text(
+          tr(context, "Placé le {arg0} · {arg1} sur {arg2} sélections terminées",
+            [DateFormat('d MMM · HH:mm').format(c.createdAt), n - c.restantes, n]),
+          key: Key('combine-avancement-${c.id}'),
+          style: TextStyle(color: context.cl.textM, fontSize: 12))),
+      ]),
+      const SizedBox(height: 12),
       for (final l in c.selections)
         _LigneSelection(
           ligne: l,
@@ -493,6 +517,24 @@ class _DetailCombine extends ConsumerWidget {
           reglable: l.libre,
           onRegler: (r) => _regler(context, ref, l, r),
         ),
+      if (!sansPari && aReprendre.isNotEmpty) ...[
+        const SizedBox(height: 4),
+        SizedBox(width: double.infinity, child: OutlinedButton.icon(
+          key: const Key('combine-reprendre'),
+          icon: const Icon(Icons.copy_all_rounded, size: 18),
+          label: Text(tr(context, "Reprendre dans le coupon ({arg0})", [aReprendre.length])),
+          onPressed: () {
+            final coupon = ref.read(couponProvider.notifier);
+            for (final l in aReprendre) {
+              if (coupon.contient(l.pronosticId!)) continue;
+              coupon.basculer(SelectionCoupon(
+                pronosticId: l.pronosticId, matchId: l.matchId,
+                rencontre: l.rencontre, selection: l.selection, cote: l.cote));
+            }
+            context.push('/bankroll/combine/nouveau');
+          },
+        )),
+      ],
       const SizedBox(height: 8),
       if (couverture != null && (couverture['enregistree'] is Map || couverture['disponible'] == true || couverture['raison'] == 'cote'))
         CarteCouverture(

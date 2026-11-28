@@ -7,6 +7,8 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/team_logo_widget.dart';
 import '../../../../shared/widgets/confidence_indicator.dart';
 import '../providers/bankroll_provider.dart';
+import '../providers/coupon_provider.dart';
+import '../widgets/bouton_coupon.dart';
 import '../widgets/carte_couverture.dart';
 import '../widgets/confirmation_mise.dart';
 import '../../../../shared/utils/devise.dart';
@@ -95,6 +97,16 @@ class BetDetailPage extends StatelessWidget {
                   : tr(context, "Voir l'analyse du match")),
             ),
           ),
+          // La même sélection dans un coupon combiné, tant que le match n'a
+          // pas commencé (28 novembre 2026).
+          if (bet.result == null && bet.matchStatus != 'live' && bet.matchStatus != 'finished'
+              && (bet.matchDate?.isAfter(DateTime.now()) ?? false)) ...[
+            const SizedBox(height: 12),
+            Center(child: BoutonCoupon(selection: SelectionCoupon(
+              pronosticId: bet.pronosticId, matchId: bet.matchId,
+              rencontre: '${bet.homeTeam} – ${bet.awayTeam}',
+              selection: bet.displayPredictionLabel, cote: bet.oddsUsed))),
+          ],
         ]),
       ),
     );

@@ -2169,5 +2169,15 @@
   "Ton coupon ({arg0})": "Your slip ({arg0})",
   "MT": "HT",
   "Pause": "Break",
-  "TAB": "Pens"
+  "TAB": "Pens",
+  "Simple": "Single",
+  "Retour potentiel": "Potential return",
+  "Pari simple, {arg0} contre {arg1}, {arg2}, cote {arg3}, mise {arg4} {arg5}, {arg6}": "Single bet, {arg0} vs {arg1}, {arg2}, odds {arg3}, stake {arg4} {arg5}, {arg6}",
+  "Combiné de {arg0} sélections, {arg1} terminées, cote {arg2}, mise {arg3} {arg4}, {arg5}": "Accumulator of {arg0} selections, {arg1} settled, odds {arg2}, stake {arg3} {arg4}, {arg5}",
+  "{arg0} sélections · {arg1} sur {arg0} terminées": "{arg0} selections · {arg1} of {arg0} settled",
+  "+{arg0} autres sélections": "+{arg0} more selections",
+  "Aucun combiné": "No accumulators",
+  "Versé": "Paid out",
+  "Placé le {arg0} · {arg1} sur {arg2} sélections terminées": "Placed {arg0} · {arg1} of {arg2} selections settled",
+  "Reprendre dans le coupon ({arg0})": "Copy to slip ({arg0})"
 }
