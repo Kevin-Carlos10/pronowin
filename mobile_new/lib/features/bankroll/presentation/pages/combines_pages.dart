@@ -15,6 +15,7 @@ import '../../../../shared/utils/retour.dart';
 import '../../../pronostics/data/models/match_model.dart';
 import '../../../pronostics/domain/entities/match_entity.dart';
 import '../providers/bankroll_provider.dart';
+import '../providers/coupon_provider.dart';
 import '../widgets/carte_couverture.dart';
 
 /// Les coupons combinés de la bankroll (27 novembre 2026).
@@ -25,8 +26,8 @@ import '../widgets/carte_couverture.dart';
 /// compte pour la note 1). Comme une mise simple, elle est calculée par le
 /// serveur et verrouillée.
 
-const combineMin = 2;
-const combineMax = 10;
+const combineMin = couponMin;
+const combineMax = couponMax;
 
 String _messageServeur(Object e) {
   if (e is DioException && e.response?.data is Map) {
@@ -51,20 +52,6 @@ final pronosticsCombinablesProvider = FutureProvider.autoDispose<List<MatchEntit
       .toList();
 });
 
-/// Une sélection en cours de composition.
-class _Choisie {
-  final String? pronosticId;
-  final String rencontre;
-  final String selection;
-  final double cote;
-  const _Choisie({this.pronosticId, required this.rencontre, required this.selection, required this.cote});
-  bool get libre => pronosticId == null;
-
-  Map<String, dynamic> get pourApi => libre
-      ? {'libre': {'match': rencontre, 'selection': selection, 'cote': cote}}
-      : {'pronostic_id': pronosticId};
-}
-
 // ─── Nouveau combiné ─────────────────────────────────────────────────────────
 
 class NouveauCombinePage extends ConsumerStatefulWidget {
@@ -74,13 +61,23 @@ class NouveauCombinePage extends ConsumerStatefulWidget {
 }
 
 class _NouveauCombinePageState extends ConsumerState<NouveauCombinePage> {
-  final List<_Choisie> _choisies = [];
+  /// Le coupon, commun à l'application (28 novembre 2026) : il a pu se
+  /// remplir depuis les fiches de match avant d'arriver ici.
+  List<SelectionCoupon> get _choisies => ref.read(couponProvider);
+  CouponNotifier get _coupon => ref.read(couponProvider.notifier);
   Map<String, dynamic>? _apercu;
   String? _erreurApercu;
   bool _envoi = false;
   int _requete = 0;
 
   double get _coteTotale => _choisies.fold<double>(1, (p, c) => p * c.cote);
+
+  @override
+  void initState() {
+    super.initState();
+    // Un coupon déjà rempli a besoin de sa mise tout de suite.
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _actualiser(); });
+  }
 
   Future<void> _actualiser() async {
     final n = ++_requete;
@@ -100,24 +97,18 @@ class _NouveauCombinePageState extends ConsumerState<NouveauCombinePage> {
   }
 
   void _basculer(MatchEntity m) {
-    setState(() {
-      final i = _choisies.indexWhere((c) => c.pronosticId == m.id);
-      if (i >= 0) {
-        _choisies.removeAt(i);
-      } else if (_choisies.length < combineMax) {
-        _choisies.add(_Choisie(
-          pronosticId: m.id, rencontre: '${m.homeTeam} – ${m.awayTeam}',
-          selection: m.displayPredictionLabel, cote: m.oddsRecommended));
-      }
-    });
+    // Le pronostic principal d'un match : son identifiant est celui du match.
+    _coupon.basculer(SelectionCoupon(
+      pronosticId: m.id, matchId: m.id, rencontre: '${m.homeTeam} – ${m.awayTeam}',
+      selection: m.displayPredictionLabel, cote: m.oddsRecommended));
     _actualiser();
   }
 
   Future<void> _ajouterLibre() async {
     if (_choisies.length >= combineMax) return;
-    final libre = await showDialog<_Choisie>(context: context, builder: (_) => const _DialogueSelectionLibre());
+    final libre = await showDialog<SelectionCoupon>(context: context, builder: (_) => const _DialogueSelectionLibre());
     if (libre == null || !mounted) return;
-    setState(() => _choisies.add(libre));
+    _coupon.ajouterLibre(libre);
     _actualiser();
   }
 
@@ -132,6 +123,8 @@ class _NouveauCombinePageState extends ConsumerState<NouveauCombinePage> {
       });
       if (!mounted) return;
       ref.invalidate(bankrollProvider);
+      // Le coupon est devenu un combiné : il repart vide.
+      _coupon.vider();
       afficherMessage(context, tr(context, "Combiné enregistré ✅"), type: TypeMessage.succes);
       final id = (r.data as Map)['id'] as String?;
       if (id != null) {
@@ -155,8 +148,9 @@ class _NouveauCombinePageState extends ConsumerState<NouveauCombinePage> {
   Widget build(BuildContext context) {
     final pronos = ref.watch(pronosticsCombinablesProvider);
     final devise = nomDevise(ref.watch(bankrollProvider).valueOrNull?.currency);
+    final choisies = ref.watch(couponProvider);
     final apercu = _apercu;
-    final plein = _choisies.length >= combineMax;
+    final plein = choisies.length >= combineMax;
 
     return Scaffold(
       backgroundColor: context.cl.bg,
@@ -177,14 +171,14 @@ class _NouveauCombinePageState extends ConsumerState<NouveauCombinePage> {
           decoration: BoxDecoration(color: context.cl.surface, borderRadius: BorderRadius.circular(14),
             border: Border.all(color: context.cl.border, width: 0.5)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr(context, "Ton coupon ({arg0}/{arg1})", [_choisies.length, combineMax]),
+            Text(tr(context, "Ton coupon ({arg0}/{arg1})", [choisies.length, combineMax]),
               style: TextStyle(color: context.cl.textP, fontSize: 14, fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
-            if (_choisies.isEmpty)
-              Text(tr(context, "Choisis au moins deux sélections ci-dessous."),
+            if (choisies.isEmpty)
+              Text(tr(context, "Choisis au moins deux sélections ci-dessous, ou depuis la fiche d’un match."),
                 style: TextStyle(color: context.cl.textM, fontSize: 12))
             else
-              for (final (i, c) in _choisies.indexed)
+              for (final (i, c) in choisies.indexed)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Row(children: [
@@ -200,11 +194,11 @@ class _NouveauCombinePageState extends ConsumerState<NouveauCombinePage> {
                       key: Key('combine-retirer-$i'),
                       tooltip: tr(context, "Retirer"),
                       icon: Icon(Icons.close_rounded, size: 18, color: context.cl.textM),
-                      onPressed: () { setState(() => _choisies.removeAt(i)); _actualiser(); },
+                      onPressed: () { _coupon.retirer(i); _actualiser(); },
                     ),
                   ]),
                 ),
-            if (_choisies.length >= combineMin) ...[
+            if (choisies.length >= combineMin) ...[
               Divider(color: context.cl.border, height: 18),
               Text(tr(context, "Cote totale {arg0}", [_coteTotale.toStringAsFixed(2)]),
                 key: const Key('combine-cote-totale'),
@@ -256,8 +250,8 @@ class _NouveauCombinePageState extends ConsumerState<NouveauCombinePage> {
                   for (final m in liste)
                     _LignePronostic(
                       match: m,
-                      choisi: _choisies.any((c) => c.pronosticId == m.id),
-                      desactive: plein && !_choisies.any((c) => c.pronosticId == m.id),
+                      choisi: choisies.any((c) => c.pronosticId == m.id),
+                      desactive: plein && !choisies.any((c) => c.pronosticId == m.id || c.matchId == m.id),
                       onTap: () => _basculer(m),
                     ),
                 ]),
@@ -360,7 +354,7 @@ class _DialogueSelectionLibreState extends State<_DialogueSelectionLibre> {
         TextButton(
           key: const Key('libre-ajouter'),
           onPressed: valide
-              ? () => Navigator.pop(context, _Choisie(
+              ? () => Navigator.pop(context, SelectionCoupon(
                   rencontre: _match.text.trim(), selection: _selection.text.trim(), cote: cote))
               : null,
           child: Text(tr(context, "Ajouter"), style: const TextStyle(fontWeight: FontWeight.w700)),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pronowin/l10n/app_strings.dart';
 
@@ -7,16 +8,19 @@ import '../../../../shared/utils/devise.dart';
 import '../../../../shared/utils/montant.dart';
 import '../pages/combines_pages.dart';
 import '../providers/bankroll_provider.dart';
+import '../providers/coupon_provider.dart';
 
 /// Les combinés dans la page bankroll (27 novembre 2026) : le bouton pour en
 /// composer un, et la liste.
-class SectionCombines extends StatelessWidget {
+class SectionCombines extends ConsumerWidget {
   final BankrollData bankroll;
   const SectionCombines({super.key, required this.bankroll});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final combines = bankroll.combines;
+    // Un coupon commencé depuis les fiches de match se retrouve ici.
+    final enCours = ref.watch(couponProvider).length;
     return Column(key: const Key('bankroll-combines'), crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         Expanded(child: Text(tr(context, "Combinés"),
@@ -25,7 +29,7 @@ class SectionCombines extends StatelessWidget {
           key: const Key('bankroll-nouveau-combine'),
           onPressed: () => context.push('/bankroll/combine/nouveau'),
           icon: const Icon(Icons.add_rounded, size: 18),
-          label: Text(tr(context, "Nouveau combiné")),
+          label: Text(enCours > 0 ? tr(context, "Ton coupon ({arg0})", [enCours]) : tr(context, "Nouveau combiné")),
         ),
       ]),
       const SizedBox(height: 6),

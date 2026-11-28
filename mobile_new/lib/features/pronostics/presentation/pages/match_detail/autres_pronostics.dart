@@ -170,7 +170,16 @@ class _LigneAutrePronostic extends StatelessWidget {
           Expanded(
             child: miser
                 ? Align(alignment: Alignment.centerLeft,
-                    child: _MiserButton(match: porteur, compact: true))
+                    child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                      _MiserButton(match: porteur, compact: true),
+                      // Le coupon combiné (28 novembre 2026) : un autre
+                      // pronostic du match y remplace le premier, une
+                      // seule sélection par match.
+                      BoutonCoupon(selection: SelectionCoupon(
+                        pronosticId: porteur.id, matchId: match.id,
+                        rencontre: '${match.homeTeam} – ${match.awayTeam}',
+                        selection: porteur.displayPredictionLabel, cote: cote)),
+                    ]))
                 : const SizedBox.shrink(),
           ),
           const SizedBox(width: 8),

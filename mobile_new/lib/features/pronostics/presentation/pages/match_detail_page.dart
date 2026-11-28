@@ -16,6 +16,8 @@ import 'package:intl/intl.dart';
 import '../../../../core/config/distribution_channel.dart';
 import '../../../../shared/utils/montant.dart';
 import '../../../../core/network/dio_client.dart';
+import '../../../bankroll/presentation/widgets/bouton_coupon.dart';
+import '../../../bankroll/presentation/providers/coupon_provider.dart';
 import '../../../bankroll/presentation/widgets/carte_couverture.dart';
 import '../../../../shared/utils/premium_nav.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -602,6 +604,15 @@ class _MatchDetailPageState extends ConsumerState<MatchDetailPage>
         if (match.hasPronostic && match.status == MatchStatus.upcoming
             && !ref.watch(sansPariProvider)) ...[
           entree(_MiserButton(match: match), delaiMs: 240),
+          // Le coupon combiné, depuis la fiche (28 novembre 2026). Pas pour un
+          // pronostic verrouillé : le serveur le refuserait.
+          if (!isLocked && match.oddsRecommended > 1) ...[
+            const SizedBox(height: 10),
+            entree(Center(child: BoutonCoupon(selection: SelectionCoupon(
+              pronosticId: match.id, matchId: match.id,
+              rencontre: '${match.homeTeam} – ${match.awayTeam}',
+              selection: match.displayPredictionLabel, cote: match.oddsRecommended))), delaiMs: 250),
+          ],
           const SizedBox(height: 16),
         ],
         if (match.analystNote?.isNotEmpty == true) ...[
