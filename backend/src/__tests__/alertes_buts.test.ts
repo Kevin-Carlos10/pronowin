@@ -261,6 +261,15 @@ describe('dans la synchronisation des scores', () => {
       data: { deep_link: '/pronostics/p1' } });
   });
 
+  it('la mi-temps est enregistrée (28 novembre 2026) : les cartes disent « MT », pas « 45\' »', async () => {
+    await cycle([rencontre(1, 0, 1, { elapsed: 30, buts: [[27, 'ext', 'Normal Goal']] })]);
+    expect(enBase.phase).toBe('1H');
+    await cycle([rencontre(1, 0, 1, { elapsed: 45, statut: 'HT', buts: [[27, 'ext', 'Normal Goal']] })]);
+    expect(enBase).toMatchObject({ phase: 'HT', elapsedMinutes: 45 });
+    await cycle([rencontre(1, 0, 1, { elapsed: 90, statut: 'FT', buts: [[27, 'ext', 'Normal Goal']] })]);
+    expect(enBase.phase).toBeNull();
+  });
+
   it('redémarrage du serveur en plein match : aucune salve d\'alertes', async () => {
     enBase = { ...enBase, homeScore: 2, awayScore: 1, elapsedMinutes: 70 };
     await cycle([rencontre(1, 2, 1, { elapsed: 71 })]);

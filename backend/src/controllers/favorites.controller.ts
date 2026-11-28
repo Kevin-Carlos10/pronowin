@@ -60,6 +60,7 @@ export const getFavorites = async (req: AuthRequest, res: Response) => {
         away_score:       f.match.awayScore ?? null,
         // Minute de jeu, null hors direct (vignette « Matchs suivis »).
         elapsed:          status === 'live' ? f.match.elapsedMinutes ?? null : null,
+        phase:            status === 'live' ? f.match.phase ?? null : null,
         has_pronostic:    p !== null,
         // Pronostic (valeurs par défaut si pas de prono)
         prediction_type:  locked ? null : (p?.predictionType  ?? 'win1'),

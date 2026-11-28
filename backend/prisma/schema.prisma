@@ -404,6 +404,9 @@ model Match {
   // plutôt que calculée depuis matchDate : le temps écoulé au chronomètre
   // ignore la mi-temps et les arrêts de jeu.
   elapsedMinutes        Int?                @map("elapsed_minutes")
+  /// Phase du direct selon la source (1H, HT, 2H, ET, BT, P…) ; null hors direct.
+  /// Sans elle, une carte affichait « 45' » pendant la mi-temps (28 novembre 2026).
+  phase                 String?             @map("phase")
   homeScoreHT           Int?                @map("home_score_ht")
   awayScoreHT           Int?                @map("away_score_ht")
   homeFormPoints        Int                 @default(0) @map("home_form_points")

@@ -727,6 +727,7 @@ export class PronosticsService {
       homeScoreHT: f.score?.halftime.home ?? null,
       awayScoreHT: f.score?.halftime.away ?? null,
       elapsed:     f.fixture.status.elapsed ?? null,
+      phase:       f.fixture.status.short ?? null,
     }));
 
     // 1bis. Filet de sécurité : tout match encore LIVE (ou SCHEDULED depuis
@@ -783,6 +784,7 @@ export class PronosticsService {
         homeScoreHT: fixture.score?.halftime.home ?? null,
         awayScoreHT: fixture.score?.halftime.away ?? null,
         elapsed:     fixture.fixture.status.elapsed ?? null,
+        phase:       fixture.fixture.status.short ?? null,
       });
       coveredIds.add(m.externalId);
     }
@@ -801,6 +803,9 @@ export class PronosticsService {
       // La minute n'a de sens que pendant le match : on la remet à null dès
       // qu'il est terminé, sinon un match fini resterait figé « 90' ».
       const elapsed      = mappedStatus === 'LIVE' ? m.elapsed : null;
+      // La phase aussi (28 novembre 2026) : « MT » à la mi-temps, au lieu
+      // d'un « 45' » figé sur les cartes.
+      const phase        = mappedStatus === 'LIVE' ? (m.phase ?? null) : null;
       const externalKey  = { externalId: m.externalId, source: m.source };
 
       const match = await prisma.match.findUnique({ where: { externalId_source: externalKey } });
@@ -823,6 +828,7 @@ export class PronosticsService {
         // comparaison, le raccourci « rien n'a changé » aurait gelé le
         // chronomètre tant que le score restait identique.
         match.elapsedMinutes === elapsed &&
+        (match.phase ?? null) === phase &&
         !dateChanged;
 
       const previousStatus = match.status;
@@ -847,6 +853,7 @@ export class PronosticsService {
           homeScore, awayScore,
           homeScoreHT: nextHomeScoreHT, awayScoreHT: nextAwayScoreHT,
           elapsedMinutes: elapsed,
+          phase,
           matchDate:   m.matchDate,
         },
       });
@@ -1340,6 +1347,7 @@ export class PronosticsService {
       away_score:       p.match.awayScore,
       // Minute de jeu, null hors direct.
       elapsed:          p.match.elapsedMinutes,
+      phase:            p.match.status === 'LIVE' ? p.match.phase ?? null : null,
       // Le pronostic premium était servi en clair à tout le monde : seule
       // `analyst_note` était masquée. Le mobile floutait la carte côté client,
       // mais un simple appel à /pronostics sans jeton rendait tous les picks
@@ -1427,6 +1435,7 @@ export class PronosticsService {
       away_score:       p.match.awayScore,
       // Minute de jeu, null hors direct.
       elapsed:          p.match.elapsedMinutes,
+      phase:            p.match.status === 'LIVE' ? p.match.phase ?? null : null,
       prediction_type:  p.predictionType,
       prediction_label: p.predictionLabel,
       prediction_label_en: p.predictionLabelEn ?? null,
@@ -1679,6 +1688,7 @@ export class PronosticsService {
         // Minute de jeu, null hors direct. La liste n'affichait que « En
         // direct » là où Sofascore donne « 67' » (vidéos du 8 novembre 2026).
         elapsed:          m.status === 'LIVE' ? m.elapsedMinutes : null,
+        phase:            m.status === 'LIVE' ? m.phase ?? null : null,
         has_pronostic:    hasPronostic,
         // Les autres pronostics publiés du match, en plus du principal.
         autres_pronostics: Math.max(0, (m._count?.pronostics ?? 0) - (hasPronostic ? 1 : 0)),

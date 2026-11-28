@@ -501,6 +501,7 @@ export const getPronosticScore = async (req: AuthRequest, res: Response) => {
       // Minute de jeu — l'écran de direct affichait un score sans jamais dire
       // où on en était dans le match.
       elapsed:   match.elapsedMinutes,
+      phase:     match.status === 'LIVE' ? match.phase ?? null : null,
     });
   } catch (e: any) { repondreErreur(res, e); }
 };
