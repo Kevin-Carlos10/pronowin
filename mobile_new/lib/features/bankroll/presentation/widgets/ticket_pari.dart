@@ -96,7 +96,9 @@ class _Ligne extends StatelessWidget {
     child: Row(children: [
       Expanded(child: Text(libelle, style: TextStyle(color: context.cl.textM, fontSize: 12))),
       const SizedBox(width: 8),
-      Flexible(child: Text(valeur, textAlign: TextAlign.end, maxLines: 1, overflow: TextOverflow.ellipsis,
+      // Calé à droite : en `Flexible`, le montant prenait la moitié de la
+      // ligne et s'affichait au milieu du ticket.
+      Expanded(child: Text(valeur, textAlign: TextAlign.end, maxLines: 1, overflow: TextOverflow.ellipsis,
         style: TextStyle(color: couleur ?? context.cl.textP, fontSize: 13,
           fontWeight: fort ? FontWeight.w800 : FontWeight.w600))),
     ]),
