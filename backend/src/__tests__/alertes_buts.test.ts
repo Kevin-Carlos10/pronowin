@@ -215,6 +215,52 @@ describe('dans la synchronisation des scores', () => {
     expect(buts()).toHaveLength(3);
   });
 
+  it('la fin du match : un seul message par personne, une seule annonce (28 novembre 2026)', async () => {
+    // Le favori u1 recevait « Fin de match », puis « Pronostic gagnant ! » pour
+    // chaque pronostic du match, puis l'annonce générale ; le fan d'une
+    // équipe, « Fin de match » et l'annonce. Le même résultat, deux ou trois
+    // fois.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const bankroll = require('../services/bankroll.service');
+    jest.spyOn(bankroll, 'settleBets').mockResolvedValue(undefined);
+    const annonces: any[] = [];
+    jest.spyOn(NotificationService.prototype, 'sendToTopic').mockImplementation(async (...a: any[]) => {
+      annonces.push({ topic: a[0], ...a[1], regroupement: a[2] }); return { success: true };
+    });
+    enBase = { ...enBase, homeTeamLogo: 'https://media.api-sports.io/football/teams/42.png' };
+    jest.spyOn(prisma.userEquipeSuivie, 'findMany').mockResolvedValue([{ userId: 'fan', user: { notificationPrefs: null } }] as any);
+    const publie = new Date('2026-10-18T10:00:00Z');
+    const pronos = [
+      { id: 'p1', matchId: 'm1', principalMatchId: 'm1', publicationRecordedAt: publie, result: null,
+        predictionType: 'win1', predictionLabel: 'Victoire Domicile', predictionLabelEn: null, marketName: null, marketValue: null },
+      { id: 'p2', matchId: 'm1', principalMatchId: null, publicationRecordedAt: publie, result: null,
+        predictionType: 'draw', predictionLabel: 'Match nul', predictionLabelEn: null, marketName: null, marketValue: null },
+    ];
+    jest.spyOn(prisma.pronostic, 'findMany').mockImplementation(async (a: any) => (a?.where?.matchId === 'm1' ? pronos : []));
+    jest.spyOn(prisma.pronostic, 'update').mockResolvedValue({} as any);
+
+    await cycle([rencontre(1, 1, 0, { elapsed: 80, buts: [[23, 'dom', 'Normal Goal']] })]);
+    envois.length = 0;
+    await cycle([rencontre(1, 1, 0, { elapsed: 90, statut: 'FT', buts: [[23, 'dom', 'Normal Goal']] })]);
+
+    const fins = envois.filter(e => ['prono_result', 'match_finished'].includes(e.data.type));
+    // Une fois chacun : les deux qui suivent le match, et le fan de l'équipe.
+    expect(fins.map(e => e.userId).sort()).toEqual(['fan', 'u1', 'u2']);
+    expect(fins.find(e => e.userId === 'u1')).toMatchObject({
+      title: 'Pronostic gagnant !', titleEn: 'Winning prediction!',
+      body: 'Arsenal 1-0 Chelsea · Prono : Victoire Arsenal · Autres pronostics : 1 perdu',
+      data: { type: 'prono_result', deep_link: '/pronostics/p1', match_id: 'm1' },
+      regroupement: 'fin-m1',
+    });
+    // Le fan lit le résultat et le score, sans le pronostic.
+    expect(fins.find(e => e.userId === 'fan')).toMatchObject({
+      title: 'Pronostic gagnant !', body: 'Arsenal 1-0 Chelsea', regroupement: 'fin-m1' });
+    // L'annonce générale : une seule, pour le principal, même regroupement.
+    expect(annonces).toHaveLength(1);
+    expect(annonces[0]).toMatchObject({ title: 'Pronostic gagnant !', regroupement: 'fin-m1',
+      data: { deep_link: '/pronostics/p1' } });
+  });
+
   it('redémarrage du serveur en plein match : aucune salve d\'alertes', async () => {
     enBase = { ...enBase, homeScore: 2, awayScore: 1, elapsedMinutes: 70 };
     await cycle([rencontre(1, 2, 1, { elapsed: 71 })]);

@@ -22,7 +22,8 @@ import {
   _oublierEtatsDuDirect, _oublierScoresDuDirect, type EvenementsDirect, type Score,
 } from './alertes_direct';
 import { suiveursDuMatch, suiveursEquipesLigues, type CategorieAlerte } from './suiveurs_match';
-import { nomEquipe, rencontre, traduireEquipes } from '../utils/noms_equipes';
+import { rencontre } from '../utils/noms_equipes';
+import { messageFinDeMatch, regroupementFinDeMatch, type Issue } from './fin_de_match';
 import { pourcentageConfiance, pourcentageDepuisNiveau } from '../utils/confiance';
 
 const notifSvc  = new NotificationService();
@@ -877,78 +878,65 @@ export class PronosticsService {
         });
         const prono = pronos.find(p => p.principalMatchId === match.id) ?? pronos[0] ?? null;
 
-        // Notifier fin de match (score final) aux favoris
-        if (favorites.length > 0 || parSuivi.length > 0) {
-          const scoreStr = `${homeScore} - ${awayScore}`;
-          for (const userId of parSuivi) {
-            notifSvc.sendToUser(userId, {
-              title:   `Fin de match : ${nomEquipe(match.homeTeam)} ${scoreStr} ${nomEquipe(match.awayTeam)}`,
-              body:    'Le match est terminé.',
-              titleEn: `Full time: ${nomEquipe(match.homeTeam)} ${scoreStr} ${nomEquipe(match.awayTeam)}`,
-              bodyEn:  'The match is over.',
-              data:  {
-                type:      'match_finished',
-                deep_link: `/pronostics/${prono?.id ?? match.id}`,
-                match_id:  match.id,
-              },
-            }, 'match').catch((err: any) => journal.error("[PronoSvc]", err.message));
-          }
-          for (const fav of favorites) {
-            notifSvc.sendToUser(fav.userId, {
-              title: `Fin de match : ${nomEquipe(match.homeTeam)} ${scoreStr} ${nomEquipe(match.awayTeam)}`,
-              body:  'Le match est terminé. Consultez le résultat de votre pronostic.',
-              data:  {
-                type:      'match_finished',
-                // Un match sans pronostic s'ouvre aussi : l'écran accepte son id.
-                deep_link: `/pronostics/${prono?.id ?? match.id}`,
-                match_id:  match.id,
-              },
-            }, 'match').catch((err: any) => journal.error("[PronoSvc]", err.message));
-          }
-        }
-
-        for (const prono of pronos) {
-          if (!prono.publicationRecordedAt || prono.result) continue;
+        // Tous les pronostics réglables du match d'abord ; les messages ensuite,
+        // un par personne (fin_de_match.ts, 28 novembre 2026).
+        const regles: { prono: (typeof pronos)[number]; result: Issue }[] = [];
+        for (const p of pronos) {
+          if (!p.publicationRecordedAt || p.result) continue;
           const result = _resolvePronosticResult(
-            prono,
+            p,
             { home: homeScore, away: awayScore },
             nextHomeScoreHT !== null && nextAwayScoreHT !== null
               ? { home: nextHomeScoreHT, away: nextAwayScoreHT } : null,
           );
           if (result) {
             await prisma.pronostic.update({
-              where: { id: prono.id },
+              where: { id: p.id },
               data:  { result },
             });
             resolved++;
-            settleBets(prono.id, result).catch((err: any) => journal.error("[PronoSvc]", err.message));
-            journal.info(`[ScoreSync] Pronostic ${prono.id} → ${result} (${homeScore}-${awayScore})`);
-            // L'annonce à tous : une par match, celle du pronostic principal.
-            if (prono.principalMatchId === match.id) {
-              notifSvc.notifyMatchResult({
-                homeTeam:    match.homeTeam,
-                awayTeam:    match.awayTeam,
-                homeScore,
-                awayScore,
-                result,
-                pronosticId: prono.id,
-              }).catch((err: any) => journal.error("[PronoSvc]", err.message));
-            }
-
-            // Notifier personnellement les utilisateurs favoris avec le résultat de leur prono
-            const label = result === 'WIN' ? 'Pronostic gagnant !' : result === 'PUSH' ? 'Pronostic remboursé' : 'Pronostic perdant';
-            for (const fav of favorites) {
-              notifSvc.sendToUser(fav.userId, {
-                title: label,
-                body:  `${nomEquipe(match.homeTeam)} ${homeScore}-${awayScore} ${nomEquipe(match.awayTeam)} · Prono : ${traduireEquipes(prono.predictionLabel, [match.homeTeam, match.awayTeam])}`,
-                data:  {
-                  type:      'prono_result',
-                  deep_link: `/pronostics/${prono.id}`,
-                  match_id:  match.id,
-                },
-              }, 'match').catch((err: any) => journal.error("[PronoSvc]", err.message));
-            }
+            settleBets(p.id, result).catch((err: any) => journal.error("[PronoSvc]", err.message));
+            journal.info(`[ScoreSync] Pronostic ${p.id} → ${result} (${homeScore}-${awayScore})`);
+            regles.push({ prono: p, result });
           }
+        }
+
+        // Le pronostic principal, réglé maintenant ou déjà.
+        const reglePrincipal = regles.find(r => r.prono.id === prono?.id) ?? null;
+        const issuePrincipal: Issue | null = reglePrincipal?.result
+          ?? (prono?.publicationRecordedAt && prono.result ? prono.result as Issue : null);
+
+        // L'annonce à tous : une par match, celle du pronostic principal.
+        if (reglePrincipal) {
+          notifSvc.notifyMatchResult({
+            homeTeam:    match.homeTeam,
+            awayTeam:    match.awayTeam,
+            homeScore,
+            awayScore,
+            result:      reglePrincipal.result,
+            pronosticId: reglePrincipal.prono.id,
+            matchId:     match.id,
+          }).catch((err: any) => journal.error("[PronoSvc]", err.message));
+        }
+
+        // Puis un message par personne : qui suit le match lit le pronostic et
+        // les autres pronostics ; qui suit l'une des équipes ou la ligue, le
+        // résultat et le score.
+        if (favorites.length > 0 || parSuivi.length > 0) {
+          const base = {
+            matchId: match.id, homeTeam: match.homeTeam, awayTeam: match.awayTeam, homeScore, awayScore,
+            principal: prono && issuePrincipal ? {
+              id: prono.id, predictionLabel: prono.predictionLabel, predictionLabelEn: prono.predictionLabelEn,
+              result: issuePrincipal,
+            } : null,
+            autres: regles.filter(r => r !== reglePrincipal).map(r => r.result),
+          };
+          const envoyer = (userId: string, avecPronostic: boolean) => notifSvc.sendToUser(userId, {
+            ...messageFinDeMatch({ ...base, avecPronostic }),
+            regroupement: regroupementFinDeMatch(match.id),
+          }, 'match').catch((err: any) => journal.error("[PronoSvc]", err.message));
+          for (const fav of favorites) envoyer(fav.userId, true);
+          for (const userId of parSuivi) envoyer(userId, false);
         }
       }
     }
@@ -964,6 +952,8 @@ export class PronosticsService {
       include: { match: { select: {
         id: true, homeTeam: true, awayTeam: true, homeScore: true, awayScore: true,
         homeScoreHT: true, awayScoreHT: true,
+        // Pour trouver qui suit ses équipes ou sa ligue (fin_de_match.ts).
+        homeTeamLogo: true, awayTeamLogo: true, league: true,
         // Les marchés 1xBet de la phase 2 relisent les événements et les
         // statistiques du match auprès du fournisseur (donnees_reglement.ts).
         source: true, externalId: true, matchDate: true,
@@ -982,14 +972,41 @@ export class PronosticsService {
         resolved++;
         settleBets(prono.id, result).catch((err: any) => journal.error("[PronoSvc]", err.message));
         journal.info(`[ScoreSync] Pronostic ${prono.id} → ${result} (backfill ${homeScore}-${awayScore})`);
-        notifSvc.notifyMatchResult({
-          homeTeam:    prono.match.homeTeam,
-          awayTeam:    prono.match.awayTeam,
-          homeScore:   homeScore!,
-          awayScore:   awayScore!,
-          result,
-          pronosticId: prono.id,
-        }).catch((err: any) => journal.error("[PronoSvc]", err.message));
+        // L'annonce partait pour chaque pronostic réglé ici : un match à trois
+        // pronostics l'envoyait trois fois. Seul le principal l'envoie, avec
+        // le message personnel de ceux qui suivent le match, ses équipes ou
+        // sa ligue — même regroupement : il remplace leur « Fin de match ».
+        if (prono.principalMatchId === prono.match.id) {
+          notifSvc.notifyMatchResult({
+            homeTeam:    prono.match.homeTeam,
+            awayTeam:    prono.match.awayTeam,
+            homeScore:   homeScore!,
+            awayScore:   awayScore!,
+            result,
+            pronosticId: prono.id,
+            matchId:     prono.match.id,
+          }).catch((err: any) => journal.error("[PronoSvc]", err.message));
+          const [suiveurs, fans] = await Promise.all([
+            prisma.userFavoriteMatch.findMany({
+              where: { matchId: prono.match.id, alertes: { has: 'fin_de_match' } }, select: { userId: true } }),
+            prisma.userFavoriteMatch.findMany({ where: { matchId: prono.match.id }, select: { userId: true } })
+              .then(async (tous) => {
+                const suivent = new Set(tous.map(f => f.userId));
+                return (await suiveursEquipesLigues(prono.match, 'fin_de_match')).filter(u => !suivent.has(u));
+              }),
+          ]);
+          const base = {
+            matchId: prono.match.id, homeTeam: prono.match.homeTeam, awayTeam: prono.match.awayTeam,
+            homeScore: homeScore!, awayScore: awayScore!,
+            principal: { id: prono.id, predictionLabel: prono.predictionLabel, predictionLabelEn: prono.predictionLabelEn, result },
+          };
+          const envoyer = (userId: string, avecPronostic: boolean) => notifSvc.sendToUser(userId, {
+            ...messageFinDeMatch({ ...base, avecPronostic }),
+            regroupement: regroupementFinDeMatch(prono.match.id),
+          }, 'match').catch((err: any) => journal.error("[PronoSvc]", err.message));
+          for (const f of suiveurs) envoyer(f.userId, true);
+          for (const u of fans) envoyer(u, false);
+        }
       }
     }
 

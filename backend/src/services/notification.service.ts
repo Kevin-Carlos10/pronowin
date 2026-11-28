@@ -1,4 +1,5 @@
 import { country, prediction } from '../i18n/football';
+import { regroupementFinDeMatch, titreResultat } from './fin_de_match';
 import { filtrePremiumEnCours } from '../utils/premium';
 import { bilingual, forLanguage, BilingualPayload } from '../i18n/notifications';
 ﻿
@@ -276,10 +277,15 @@ export class NotificationService {
       simulated: results.every(r => (r as any).simulated), results};
   }
 
-  async sendToTopic(topic: string, payload: BilingualPayload) {
+  /**
+   * [regroupement] : comme pour `sendToUser`, les notifications de même
+   * regroupement se remplacent sur le téléphone. L'annonce d'un résultat et
+   * le message personnel du même match ne s'empilent plus (28 novembre 2026).
+   */
+  async sendToTopic(topic: string, payload: BilingualPayload, regroupement: string | null = null) {
     const results = await Promise.all([
-      this._sendToTopic(topic, forLanguage(payload, 'fr')),
-      this._sendToTopic(topic + '_en', forLanguage(payload, 'en')),
+      this._sendToTopic(topic, forLanguage(payload, 'fr'), regroupement),
+      this._sendToTopic(topic + '_en', forLanguage(payload, 'en'), regroupement),
     ]);
     return {success: results.every(r => r.success), error: (results.find(r => !r.success) as any)?.error,
       simulated: results.every(r => (r as any).simulated), results};
@@ -288,7 +294,7 @@ export class NotificationService {
   /** Envoyer à un topic FCM (tous les abonnés à ce type de notif) */
   private async _sendToTopic(topic: string, payload: {
     title: string; body: string; titleEn?: string | null; bodyEn?: string | null; data?: Record<string, string>;
-  }) {
+  }, regroupement: string | null = null) {
     const fa = await getAdmin();
     if (!fa) {
       const refus = sansFirebase();
@@ -314,9 +320,15 @@ export class NotificationService {
         data:         payload.data ?? {},
         android: {
           priority: 'high',
-          notification: { channelId: 'pronowin_high', sound: 'default', clickAction: 'FLUTTER_NOTIFICATION_CLICK' },
+          notification: {
+            channelId: 'pronowin_high', sound: 'default', clickAction: 'FLUTTER_NOTIFICATION_CLICK',
+            ...(regroupement ? { tag: regroupement } : {}),
+          },
         },
-        apns: { payload: { aps: { sound: 'default', badge: 1 } } },
+        apns: {
+          ...(regroupement ? { headers: { 'apns-collapse-id': regroupement.slice(0, 64) } } : {}),
+          payload: { aps: { sound: 'default', badge: 1 } },
+        },
       });
       journal.info(`[FCM] Topic "${topic}" ✅`);
       return { success: true, result: r };
@@ -660,6 +672,12 @@ export class NotificationService {
   }
 
   /** Notif résultat de match → topic match */
+  /**
+   * L'annonce générale du résultat d'un match : une par match, celle de son
+   * pronostic principal. Elle porte le regroupement du message personnel de
+   * fin de match (fin_de_match.ts) : un téléphone qui reçoit les deux n'en
+   * garde qu'un.
+   */
   async notifyMatchResult(params: {
     homeTeam:    string;
     awayTeam:    string;
@@ -667,19 +685,18 @@ export class NotificationService {
     awayScore:   number;
     result:      'WIN' | 'LOSS' | 'PUSH';
     pronosticId: string;
+    matchId:     string;
   }) {
-    const label = params.result === 'WIN' ? 'Pronostic gagnant !'
-                : params.result === 'PUSH' ? 'Pronostic remboursé'
-                : 'Pronostic perdant';
     const score  = `${params.homeScore}-${params.awayScore}`;
     return this.sendToTopic(FCM_TOPICS.match, {
-      title: label,
+      title:   titreResultat(params.result, 'fr'),
+      titleEn: titreResultat(params.result, 'en'),
       bodyEn: `${country(params.homeTeam, 'en')} vs ${country(params.awayTeam, 'en')} — final score: ${score}`,
       body:  `${rencontre(params.homeTeam, params.awayTeam)} — score final : ${score}`,
       data:  {
         deep_link: `/pronostics/${params.pronosticId}`,
         type:      'match',
       },
-    });
+    }, regroupementFinDeMatch(params.matchId));
   }
 }
