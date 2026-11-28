@@ -2188,4 +2188,5 @@ const englishMessages = <String, String>{
   "7 j": "7 d",
   "30 j": "30 d",
   "Sur les {arg0} paris les plus récents.": "Over the {arg0} most recent bets.",
+  "Dès {arg0} % du gain potentiel garantis (par défaut)": "From {arg0}% of the potential profit guaranteed (default)",
 };

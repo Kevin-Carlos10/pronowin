@@ -26,11 +26,26 @@ Future<void> ouvrirSousPage(BuildContext context, Widget page) =>
 
 /// « Notifications push » : tout mettre en pause, chaque catégorie, et les
 /// réglages du téléphone.
-class NotificationsReglagesPage extends ConsumerWidget {
+class NotificationsReglagesPage extends ConsumerStatefulWidget {
   const NotificationsReglagesPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NotificationsReglagesPage> createState() => _NotificationsReglagesPageState();
+}
+
+class _NotificationsReglagesPageState extends ConsumerState<NotificationsReglagesPage> {
+  @override
+  void initState() {
+    super.initState();
+    // Le seuil de couverture qui s'applique : le défaut du panneau a pu
+    // changer depuis la dernière ouverture (28 novembre 2026).
+    if (!ref.read(sansPariProvider)) {
+      ref.read(settingsProvider.notifier).rafraichirSeuilCouverture();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final s = ref.watch(settingsProvider);
     final n = ref.read(settingsProvider.notifier);
     // En pause, les catégories restent visibles mais figées : la reprise
@@ -131,7 +146,9 @@ class NotificationsReglagesPage extends ConsumerWidget {
                 key: const Key('notif-seuil-couverture'),
                 icone: Icons.percent_rounded,
                 titre: tr(context, "Seuil de l’alerte"),
-                sousTitre: tr(context, "Dès {arg0} % du gain potentiel garantis", [s.seuilCouverture]),
+                sousTitre: s.seuilCouvertureChoisi
+                    ? tr(context, "Dès {arg0} % du gain potentiel garantis", [s.seuilCouverture])
+                    : tr(context, "Dès {arg0} % du gain potentiel garantis (par défaut)", [s.seuilCouverture]),
                 onTap: pause ? null : () => ouvrirSousPage(context, ChoixReglagePage<int>(
                   titre: tr(context, "Seuil de l’alerte"),
                   section: tr(context, "Gain garanti minimal"),

@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,10 +10,12 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:pronowin/core/config/sans_pari.dart';
+import 'package:pronowin/core/network/dio_client.dart';
 import 'package:pronowin/core/theme/app_theme.dart';
 import 'package:pronowin/features/bankroll/domain/couverture.dart';
 import 'package:pronowin/features/bankroll/presentation/providers/bankroll_provider.dart';
 import 'package:pronowin/features/parametres/presentation/pages/reglages_sous_pages.dart';
+import 'package:pronowin/features/parametres/presentation/providers/settings_provider.dart';
 import 'package:pronowin/features/pronostics/data/models/match_model.dart';
 import 'package:pronowin/features/pronostics/presentation/pages/match_detail_page.dart';
 import 'package:pronowin/features/pronostics/presentation/providers/fiche_match_provider.dart';
@@ -138,10 +144,17 @@ void main() {
   });
 
   group('les réglages', () {
-    Future<void> monter(WidgetTester t, {bool iphone = false}) async {
-      SharedPreferences.setMockInitialValues({});
-      await t.pumpWidget(ProviderScope(
-        overrides: [...donneesCommunes(), sansPariProvider.overrideWithValue(iphone)],
+    late _ServeurPrefs serveur;
+    late ProviderContainer conteneur;
+    Future<void> monter(WidgetTester t, {bool iphone = false, Map<String, Object>? local,
+        Map<String, dynamic>? prefs}) async {
+      SharedPreferences.setMockInitialValues(local ?? {});
+      serveur = _ServeurPrefs(prefs);
+      conteneur = ProviderContainer(overrides: [sansPariProvider.overrideWithValue(iphone),
+        dioProvider.overrideWithValue(Dio()..httpClientAdapter = serveur)]);
+      addTearDown(conteneur.dispose);
+      await t.pumpWidget(UncontrolledProviderScope(
+        container: conteneur,
         child: MaterialApp(theme: AppTheme.light, home: const NotificationsReglagesPage()),
       ));
       await t.pumpAndSettle();
@@ -151,7 +164,33 @@ void main() {
       await monter(t);
       await t.scrollUntilVisible(find.byKey(const Key('notif-couverture')), 200);
       expect(find.text('Alerte de couverture'), findsOneWidget);
-      expect(find.text('Dès 50 % du gain potentiel garantis'), findsOneWidget);
+      expect(find.text('Dès 50 % du gain potentiel garantis (par défaut)'), findsOneWidget);
+    });
+
+    testWidgets('sans choix, le seuil réglé dans le panneau ; le choisir le fixe (28 novembre 2026)', (t) async {
+      await monter(t, prefs: {'seuil_couverture': 70, 'seuil_couverture_choisi': false, 'seuil_couverture_defaut': 70});
+      await t.scrollUntilVisible(find.byKey(const Key('notif-seuil-couverture')), 200);
+      expect(find.text('Dès 70 % du gain potentiel garantis (par défaut)'), findsOneWidget);
+      // Choisir 70, la valeur du défaut, la fixe quand même : elle ne suivra
+      // plus le panneau.
+      final choix = conteneur.read(settingsProvider.notifier).setSeuilCouverture(70);
+      await t.pumpAndSettle();
+      await choix;
+      expect(find.text('Dès 70 % du gain potentiel garantis'), findsOneWidget);
+      expect(serveur.envois, [{'seuil_couverture': 70}]);
+    });
+
+    testWidgets('un choix connu du serveur l\'emporte ; un choix local qu\'il ignore lui est renvoyé', (t) async {
+      await monter(t, prefs: {'seuil_couverture': 30, 'seuil_couverture_choisi': true, 'seuil_couverture_defaut': 50});
+      await t.scrollUntilVisible(find.byKey(const Key('notif-seuil-couverture')), 200);
+      expect(find.text('Dès 30 % du gain potentiel garantis'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+
+      await monter(t, local: {'seuil_couverture': 70},
+          prefs: {'seuil_couverture': 50, 'seuil_couverture_choisi': false, 'seuil_couverture_defaut': 50});
+      await t.scrollUntilVisible(find.byKey(const Key('notif-seuil-couverture')), 200);
+      expect(find.text('Dès 70 % du gain potentiel garantis'), findsOneWidget);
+      expect(serveur.envois, [{'seuil_couverture': 70}]);
     });
 
     testWidgets('pas sur l\'iPhone sans pari', (t) async {
@@ -159,4 +198,26 @@ void main() {
       expect(find.byKey(const Key('notif-couverture')), findsNothing);
     });
   });
+}
+
+/// Le serveur des préférences : GET répond [prefs] (404 sans elles), PATCH
+/// est noté dans [envois].
+class _ServeurPrefs implements HttpClientAdapter {
+  final Map<String, dynamic>? prefs;
+  final envois = <Map<String, dynamic>>[];
+  _ServeurPrefs(this.prefs);
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions o, Stream<Uint8List>? s, Future<void>? a) async {
+    if (o.path == '/profile/notification-prefs' && o.method == 'PATCH') {
+      envois.add(Map<String, dynamic>.from(o.data as Map));
+      return ResponseBody.fromString('{"success":true}', 200, headers: {Headers.contentTypeHeader: [Headers.jsonContentType]});
+    }
+    final corps = o.path == '/profile/notification-prefs' ? prefs : null;
+    return ResponseBody.fromString(jsonEncode(corps ?? {'message': 'absent'}), corps == null ? 404 : 200,
+        headers: {Headers.contentTypeHeader: [Headers.jsonContentType]});
+  }
+
+  @override
+  void close({bool force = false}) {}
 }

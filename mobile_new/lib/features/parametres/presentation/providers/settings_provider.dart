@@ -19,6 +19,9 @@ const _kNotifEquipesSuivies = 'notif_equipes_suivies';
 const _kNotifLiguesSuivies  = 'notif_ligues_suivies';
 const _kNotifCouverture     = 'notif_couverture';
 const _kSeuilCouverture     = 'seuil_couverture';
+/// Le seuil par défaut réglé dans le panneau, gardé pour l'afficher tout de
+/// suite à la prochaine ouverture (28 novembre 2026).
+const _kSeuilCouvertureDefaut = 'seuil_couverture_defaut';
 
 /// Les seuils de l'alerte de couverture, en % du gain potentiel garanti
 /// (26 novembre 2026) — les mêmes que le serveur accepte.
@@ -47,6 +50,9 @@ class AppSettings {
   /// L'alerte de couverture, et son seuil (26 novembre 2026).
   final bool      notifCouverture;
   final int       seuilCouverture;
+  /// L'abonné a choisi [seuilCouverture] ; sinon, c'est le défaut réglé dans
+  /// le panneau d'administration (28 novembre 2026).
+  final bool      seuilCouvertureChoisi;
   final bool      pinEnabled, bioEnabled;
   /// Thème Nocturne : le sombre sur du noir pur (avec [themeMode] sombre).
   final bool      nocturne;
@@ -65,6 +71,7 @@ class AppSettings {
     this.notifLiguesSuivies  = true,
     this.notifCouverture     = true,
     this.seuilCouverture     = 50,
+    this.seuilCouvertureChoisi = false,
     this.pinEnabled    = false,
     this.bioEnabled    = false,
     this.nocturne      = false,
@@ -75,7 +82,7 @@ class AppSettings {
     ThemeMode? themeMode, String? lang,
     bool? notifMatch, bool? notifPromo, bool? notifReferral,
     bool? notifPremium, bool? notifEquipesSuivies, bool? notifLiguesSuivies,
-    bool? notifCouverture, int? seuilCouverture,
+    bool? notifCouverture, int? seuilCouverture, bool? seuilCouvertureChoisi,
     bool? pinEnabled, bool? bioEnabled, bool? nocturne, bool? notifPause,
   }) => AppSettings(
     themeMode:     themeMode     ?? this.themeMode,
@@ -88,6 +95,7 @@ class AppSettings {
     notifLiguesSuivies:  notifLiguesSuivies  ?? this.notifLiguesSuivies,
     notifCouverture:     notifCouverture     ?? this.notifCouverture,
     seuilCouverture:     seuilCouverture     ?? this.seuilCouverture,
+    seuilCouvertureChoisi: seuilCouvertureChoisi ?? this.seuilCouvertureChoisi,
     pinEnabled:    pinEnabled    ?? this.pinEnabled,
     bioEnabled:    bioEnabled    ?? this.bioEnabled,
     nocturne:      nocturne      ?? this.nocturne,
@@ -137,7 +145,9 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
       notifLiguesSuivies:  p.getBool(_kNotifLiguesSuivies)  ?? true,
       notifCouverture:     p.getBool(_kNotifCouverture)     ?? true,
       seuilCouverture:     seuilsCouverture.contains(p.getInt(_kSeuilCouverture))
-          ? p.getInt(_kSeuilCouverture)! : 50,
+          ? p.getInt(_kSeuilCouverture)!
+          : seuilsCouverture.contains(p.getInt(_kSeuilCouvertureDefaut)) ? p.getInt(_kSeuilCouvertureDefaut)! : 50,
+      seuilCouvertureChoisi: seuilsCouverture.contains(p.getInt(_kSeuilCouverture)),
       pinEnabled:    p.getBool(_kPinEnabled)    ?? false,
       bioEnabled:    p.getBool(_kBioEnabled)    ?? false,
       nocturne:      _themeChanged ? state.nocturne : p.getString(_kTheme) == 'nocturne',
@@ -315,12 +325,46 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
   /// Volontairement silencieux : l'écran Paramètres est accessible en invité,
   /// où l'appel renvoie 401. Le réglage local reste appliqué dans tous les cas.
   /// Le seuil de l'alerte de couverture : 30, 50 ou 70 % du gain potentiel.
+  /// Choisir la valeur du défaut la fixe : elle ne suivra plus le panneau.
   Future<void> setSeuilCouverture(int seuil) async {
-    if (!seuilsCouverture.contains(seuil) || seuil == state.seuilCouverture) return;
-    state = state.copyWith(seuilCouverture: seuil);
+    if (!seuilsCouverture.contains(seuil)) return;
+    if (seuil == state.seuilCouverture && state.seuilCouvertureChoisi) return;
+    state = state.copyWith(seuilCouverture: seuil, seuilCouvertureChoisi: true);
     final p = await SharedPreferences.getInstance();
     await p.setInt(_kSeuilCouverture, seuil);
     await _syncPrefToServer('seuil_couverture', seuil);
+  }
+
+  /// Le seuil qui s'applique, lu sur le serveur (28 novembre 2026) : celui
+  /// de l'abonné, ou le défaut réglé dans le panneau d'administration.
+  ///
+  /// Le serveur l'emporte quand il connaît un choix — après une
+  /// réinstallation, les préférences locales sont vides. Un choix fait ici
+  /// sans l'avoir atteint (hors ligne) lui est renvoyé. Silencieux en invité
+  /// ou hors ligne : l'écran garde ce qu'il savait.
+  Future<void> rafraichirSeuilCouverture() async {
+    // Après le chargement des préférences locales, qui remplace l'état entier.
+    await ready;
+    if (!mounted) return;
+    try {
+      final r = await _ref.read(dioProvider).get<Map<String, dynamic>>('/profile/notification-prefs');
+      final d = r.data;
+      if (d == null || !mounted) return;
+      final p = await SharedPreferences.getInstance();
+      final defaut = d['seuil_couverture_defaut'];
+      if (defaut is int && seuilsCouverture.contains(defaut)) await p.setInt(_kSeuilCouvertureDefaut, defaut);
+      final seuil = d['seuil_couverture'];
+      final choisi = d['seuil_couverture_choisi'] == true;
+      if (!mounted || seuil is! int || !seuilsCouverture.contains(seuil)) return;
+      if (choisi) {
+        await p.setInt(_kSeuilCouverture, seuil);
+        if (mounted) state = state.copyWith(seuilCouverture: seuil, seuilCouvertureChoisi: true);
+      } else if (state.seuilCouvertureChoisi) {
+        await _syncPrefToServer('seuil_couverture', state.seuilCouverture);
+      } else {
+        state = state.copyWith(seuilCouverture: seuil);
+      }
+    } catch (_) { /* invité ou hors ligne */ }
   }
 
   Future<void> _syncPrefToServer(String key, Object value) async {
