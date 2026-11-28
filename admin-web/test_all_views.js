@@ -1544,6 +1544,7 @@ const views = [
         APK_URL: 'https://pronowin.com/telecharger/pronowin.apk',
         APP_UPDATE_MESSAGE: 'Nouvelle version disponible.',
         BANKROLL_PLAFOND_EXPOSITION: '15',
+        COUVERTURE_SEUIL_DEFAUT: '70',
       },
       origine: {
         APP_MIN_VERSION: 'env', APP_LATEST_VERSION: 'base', APP_FORCE_UPDATE: 'env',

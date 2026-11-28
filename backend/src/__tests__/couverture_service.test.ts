@@ -7,6 +7,8 @@ import { apiFootballInsights, apiFootballService } from '../services/api_footbal
 import {
   _oublierLecturesAvantMatch, couverturePourAbonne, surveillerCouvertures,
 } from '../services/couverture.service';
+import { ecrireConfig } from '../services/app_config.service';
+import { getNotificationPrefs } from '../controllers/profile.controller';
 
 const maintenant = new Date(Date.UTC(2026, 10, 26, 18, 0));
 const match = (status = 'LIVE', dansMin = -20, source = 'API_FOOTBALL') => ({
@@ -37,8 +39,14 @@ beforeEach(() => {
   jest.spyOn(prisma.bankrollBet, 'updateMany').mockResolvedValue({ count: 1 });
   jest.spyOn(prisma.bankrollCombine, 'findMany').mockResolvedValue([]);
   jest.spyOn(prisma.bankrollCombine, 'updateMany').mockResolvedValue({ count: 1 });
+  // Rien de réglé dans le panneau : le seuil par défaut reste 50 %.
+  jest.spyOn(prisma.appSetting, 'findMany').mockResolvedValue([]);
 });
 afterEach(() => jest.restoreAllMocks());
+
+/** Le seuil par défaut réglé dans le panneau d'administration. */
+const seuilDuPanneau = (valeur: string) =>
+  (prisma.appSetting.findMany as jest.Mock).mockResolvedValue([{ key: 'COUVERTURE_SEUIL_DEFAUT', value: valeur }]);
 
 describe('la surveillance', () => {
   it('en direct : Moins de 2,5 à 4,00 — « mise 500 F dessus, +500 F garantis », une fois', async () => {
@@ -118,6 +126,20 @@ describe('la surveillance', () => {
     expect((await surveillerCouvertures(maintenant, notif())).alertes).toBe(1);
   });
 
+  it('sans choix de l\'abonné, le seuil du panneau ; son choix passe devant (28 novembre 2026)', async () => {
+    jest.spyOn(apiFootballInsights, 'getLiveOdds').mockResolvedValue(direct(3.5) as any);   // 43 % du gain
+    jest.spyOn(prisma.bankrollBet, 'findMany').mockResolvedValue([pari()] as any);
+    seuilDuPanneau('30');
+    expect((await surveillerCouvertures(maintenant, notif())).alertes).toBe(1);
+    // L'abonné a choisi 50 % : le défaut du panneau ne le regarde pas.
+    (prisma.bankrollBet.findMany as jest.Mock).mockResolvedValue([pari({}, { seuil_couverture: 50 })]);
+    expect((await surveillerCouvertures(maintenant, notif())).alertes).toBe(0);
+    // Une valeur hors liste en base : 50 %.
+    seuilDuPanneau('45');
+    (prisma.bankrollBet.findMany as jest.Mock).mockResolvedValue([pari()]);
+    expect((await surveillerCouvertures(maintenant, notif())).alertes).toBe(0);
+  });
+
   it('la cote obtenue chez le bookmaker compte : à 2,40, le même mouvement atteint la moitié', async () => {
     jest.spyOn(apiFootballInsights, 'getLiveOdds').mockResolvedValue(direct(3.5) as any);
     jest.spyOn(prisma.bankrollBet, 'findMany').mockResolvedValue([pari({ coteBookmaker: 2.4 })] as any);
@@ -180,6 +202,13 @@ describe('la fiche du match', () => {
       inverse_fr: 'Moins de 2,5 buts', cote_inverse: 4, mise_couverture: 500, gain_garanti: 500,
       gain_potentiel: 1000, seuil_atteint: true, source: 'direct',
     });
+  });
+
+  it('la fiche affiche le seuil du panneau quand l\'abonné n\'a rien choisi', async () => {
+    jest.spyOn(prisma.bankrollBet, 'findFirst').mockResolvedValue(pari() as any);
+    jest.spyOn(apiFootballInsights, 'getLiveOdds').mockResolvedValue(direct() as any);
+    seuilDuPanneau('70');
+    expect(await couverturePourAbonne('u1', 'p1', maintenant)).toMatchObject({ seuil: 70, seuil_atteint: false });
   });
 
   it('sans mise, sans marché couvrable, sans cote : dit pourquoi', async () => {
@@ -253,5 +282,31 @@ describe('la fiche : les deux façons de couvrir (27 novembre 2026)', () => {
       disponible: true, remboursable: true, inverse_fr: 'Moins de 2 buts',
       note_remboursement_fr: 'S’il y a exactement 2 buts, les deux mises sont remboursées : ni gain ni perte.'.replace('’', "'"),
     });
+  });
+});
+
+describe('le seuil par défaut, réglé dans le panneau (28 novembre 2026)', () => {
+  it('le panneau n\'accepte que 30, 50 ou 70', async () => {
+    const ecriture = jest.spyOn(prisma.appSetting, 'upsert').mockResolvedValue({} as any);
+    for (const v of ['45', '0', '100', 'abc', '']) {
+      await expect(ecrireConfig({ COUVERTURE_SEUIL_DEFAUT: v })).rejects.toThrow(/30, 50 ou 70/);
+    }
+    expect(ecriture).not.toHaveBeenCalled();
+    await expect(ecrireConfig({ COUVERTURE_SEUIL_DEFAUT: '70' })).resolves.toEqual(['COUVERTURE_SEUIL_DEFAUT']);
+  });
+
+  it('les réglages de l\'abonné lisent le seuil qui s\'applique, choisi ou par défaut', async () => {
+    const lire = async (prefs: unknown) => {
+      jest.spyOn(prisma.user, 'findUnique').mockResolvedValue({ notificationPrefs: prefs } as any);
+      const res: any = { json: jest.fn(), status: jest.fn(() => res) };
+      await getNotificationPrefs({ userId: 'u1' } as any, res);
+      return res.json.mock.calls[0][0];
+    };
+    seuilDuPanneau('70');
+    expect(await lire(null)).toMatchObject({
+      seuil_couverture: 70, seuil_couverture_choisi: false, seuil_couverture_defaut: 70 });
+    expect(await lire({ seuil_couverture: 30, match: true })).toMatchObject({
+      notification_prefs: { seuil_couverture: 30, match: true },
+      seuil_couverture: 30, seuil_couverture_choisi: true, seuil_couverture_defaut: 70 });
   });
 });

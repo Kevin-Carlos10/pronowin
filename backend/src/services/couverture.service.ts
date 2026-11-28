@@ -35,10 +35,25 @@ import { rencontre } from '../utils/noms_equipes';
 import { journal } from '../utils/logger';
 import {
   calculerCouverture, coteDe, libelleSelection, noteRemboursement, remboursable, seuilAtteint, seuilDe,
-  selectionDuPronostic, selectionInverse, type Couverture, type MarcheCote, type Selection,
+  seuilValide, selectionDuPronostic, selectionInverse, SEUIL_COUVERTURE_DEFAUT,
+  type Couverture, type MarcheCote, type Selection,
 } from './couverture';
+import { lireConfig } from './app_config.service';
 import { coteRestante, derniereSelectionOuverte } from './combines.service';
 import { couverturePourApi } from './couvertures_enregistrees.service';
+
+/**
+ * Le seuil des abonnés qui n'en ont pas choisi, réglé dans le panneau
+ * d'administration (COUVERTURE_SEUIL_DEFAUT, 28 novembre 2026) ; 50 % sinon.
+ */
+export async function seuilCouvertureParDefaut(): Promise<number> {
+  try {
+    const { valeurs } = await lireConfig();
+    return seuilValide(Number((valeurs as Record<string, string>).COUVERTURE_SEUIL_DEFAUT)) ?? SEUIL_COUVERTURE_DEFAUT;
+  } catch {
+    return SEUIL_COUVERTURE_DEFAUT;
+  }
+}
 
 /** Avant le coup d'envoi : seulement les six dernières heures… */
 export const FENETRE_AVANT_MATCH_MS = 6 * 3600_000;
@@ -332,6 +347,7 @@ export async function surveillerCouvertures(
   }
 
   let alertes = 0;
+  const seuilParDefaut = parMatch.size > 0 ? await seuilCouvertureParDefaut() : SEUIL_COUVERTURE_DEFAUT;
   for (const liste of parMatch.values()) {
     const match = liste[0].pronostic.match;
     const lecture = await marchesDuMatch(match, maintenant);
@@ -340,7 +356,7 @@ export async function surveillerCouvertures(
     for (const c of liste) {
       const calcul = couvertureDe(c.mise, c.cote, c.pronostic, lecture.marches, c.devise);
       if (!calcul) continue;
-      const niveau = niveauAlerte(calcul.couverture, seuilDe(c.prefs));
+      const niveau = niveauAlerte(calcul.couverture, seuilDe(c.prefs, seuilParDefaut));
       if (niveau <= c.alertes) continue;
 
       const g = calcul.couverture;
@@ -467,7 +483,7 @@ export async function couverturePourAbonne(userId: string, pronosticId: string, 
     mise: pari.stakedAmount,
     cote: pari.coteBookmaker ?? pari.oddsUsed,
     devise: pari.bankroll.currency,
-    seuil: seuilDe(pari.bankroll.user?.notificationPrefs),
+    seuil: seuilDe(pari.bankroll.user?.notificationPrefs, await seuilCouvertureParDefaut()),
     alertes: pari.couvertureAlertes ?? (pari.couvertureNotifieeLe ? 1 : 0),
   }, pari.pronostic as PronosticSurveille, maintenant);
   return { ...r, pari_id: pari.id, enregistree: couverturePourApi(pari.couvertureEnregistree) };
@@ -502,7 +518,7 @@ export async function couvertureCombinePourAbonne(userId: string, combineId: str
     mise: c.stakedAmount,
     cote: coteRestante(c.selections, derniere),
     devise: c.bankroll.currency,
-    seuil: seuilDe(c.bankroll.user?.notificationPrefs),
+    seuil: seuilDe(c.bankroll.user?.notificationPrefs, await seuilCouvertureParDefaut()),
     alertes: c.couvertureAlertes ?? 0,
   }, derniere.pronostic as PronosticSurveille, maintenant);
   return { ...r, combine_id: c.id, pronostic_id: derniere.pronostic.id, enregistree };

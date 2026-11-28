@@ -4,12 +4,37 @@ import { AuthRequest } from '../middleware/auth.middleware';
 import { prisma } from '../lib/prisma';
 import logger, { journal } from '../utils/logger';
 import { NOTIF_CATEGORIES } from '../services/notification.service';
-import { SEUILS_COUVERTURE } from '../services/couverture';
+import { SEUILS_COUVERTURE, seuilChoisi } from '../services/couverture';
+import { seuilCouvertureParDefaut } from '../services/couverture.service';
 import { estMajeur, AGE_MINIMUM } from '../utils/age';
 import { repondreErreur } from '../utils/erreurs';
 import { revoquer } from '../services/apple_auth';
 import { historiqueSolde, resultatsRegles, totaux } from '../services/bankroll_historique';
 import { soldeExact } from '../services/bankroll_journal';
+
+/**
+ * GET /profile/notification-prefs — les préférences enregistrées, et le seuil
+ * de l'alerte de couverture qui s'applique (28 novembre 2026) : celui que
+ * l'abonné a choisi, ou le défaut réglé dans le panneau d'administration.
+ * L'écran des réglages affiche ainsi le seuil réel, même après une
+ * réinstallation qui a vidé ses préférences locales.
+ */
+export const getNotificationPrefs = async (req: AuthRequest, res: Response) => {
+  try {
+    const u = await prisma.user.findUnique({ where: { id: req.userId! }, select: { notificationPrefs: true } });
+    const prefs = (u?.notificationPrefs as Record<string, boolean | number> | null) ?? {};
+    const defaut = await seuilCouvertureParDefaut();
+    const choisi = seuilChoisi(prefs);
+    res.json({
+      notification_prefs: prefs,
+      seuil_couverture: choisi ?? defaut,
+      seuil_couverture_choisi: choisi != null,
+      seuil_couverture_defaut: defaut,
+    });
+  } catch (e: any) {
+    repondreErreur(res, e);
+  }
+};
 
 /**
  * PATCH /profile/notification-prefs

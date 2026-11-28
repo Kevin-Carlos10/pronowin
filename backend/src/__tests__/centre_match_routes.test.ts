@@ -27,7 +27,7 @@ it('invité: détail et score sans pronostic', async () => {
   const r = response(); await getPronosticDetail({ params: { id: 'm' } } as any, r);
   expect(r.json).toHaveBeenCalledWith(expect.objectContaining({ id: 'm', has_pronostic: false, home_score: 2 }));
   const score = response(); await getPronosticScore({ params: { id: 'm' } } as any, score);
-  expect(score.json).toHaveBeenCalledWith({ homeScore: 2, awayScore: 1, status: 'LIVE', elapsed: 45 });
+  expect(score.json).toHaveBeenCalledWith({ homeScore: 2, awayScore: 1, status: 'LIVE', elapsed: 45, phase: null });
 });
 it('stats live: utilise l’identifiant exact et accepte un match sans pronostic', async () => {
   (apiFootballService.getMatchStats as jest.Mock).mockResolvedValue({ stats: [], events: [] });

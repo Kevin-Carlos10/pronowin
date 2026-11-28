@@ -63,6 +63,10 @@ export const CLES_CONFIG = [
   // Part de la bankroll que les paris en cours peuvent engager ensemble, en
   // pourcentage ; vide : pas de plafond (constat B2).
   'BANKROLL_PLAFOND_EXPOSITION',
+
+  // Le seuil de l'alerte de couverture des abonnés qui n'en ont pas choisi,
+  // en % du gain potentiel garanti : 30, 50 ou 70 (28 novembre 2026).
+  'COUVERTURE_SEUIL_DEFAUT',
 ] as const;
 
 export type CleConfig = (typeof CLES_CONFIG)[number];
@@ -123,6 +127,7 @@ export async function lireConfig(): Promise<{
     AFFILIATE_URL:         process.env.AFFILIATE_URL  ?? '',
 
     BANKROLL_PLAFOND_EXPOSITION: '',
+    COUVERTURE_SEUIL_DEFAUT: '50',
   };
 
   const valeurs = {} as Record<CleConfig, string>;
@@ -269,6 +274,12 @@ export async function ecrireConfig(
     if (cle === 'BANKROLL_PLAFOND_EXPOSITION' && valeur !== ''
         && !(/^\d+$/.test(valeur) && Number(valeur) >= 5 && Number(valeur) <= 100)) {
       throw new Error('Le plafond d\'exposition est un pourcentage entier de 5 à 100, ou vide.');
+    }
+
+    // Les seuils que l'abonné peut choisir dans l'application, rien d'autre :
+    // un défaut hors liste n'aurait aucune case à cocher dans ses réglages.
+    if (cle === 'COUVERTURE_SEUIL_DEFAUT' && !['30', '50', '70'].includes(valeur)) {
+      throw new Error('Le seuil par défaut de l\'alerte de couverture est 30, 50 ou 70 %.');
     }
 
     // Les versions suivent « x.y.z ». Un champ mal saisi ferait comparer à

@@ -222,10 +222,22 @@ export function calculerCouverture(
 export const SEUILS_COUVERTURE = [30, 50, 70] as const;
 export const SEUIL_COUVERTURE_DEFAUT = 50;
 
-/** Le seuil choisi par l'abonné (préférences de notification), ou 50 %. */
-export function seuilDe(prefs: unknown): number {
-  const v = prefs && typeof prefs === 'object' ? (prefs as Record<string, unknown>).seuil_couverture : undefined;
-  return typeof v === 'number' && (SEUILS_COUVERTURE as readonly number[]).includes(v) ? v : SEUIL_COUVERTURE_DEFAUT;
+/** Un des seuils proposés, ou `null`. */
+export function seuilValide(v: unknown): number | null {
+  return typeof v === 'number' && (SEUILS_COUVERTURE as readonly number[]).includes(v) ? v : null;
+}
+
+/** Le seuil que l'abonné a choisi (préférences de notification), ou `null`. */
+export function seuilChoisi(prefs: unknown): number | null {
+  return seuilValide(prefs && typeof prefs === 'object' ? (prefs as Record<string, unknown>).seuil_couverture : undefined);
+}
+
+/**
+ * Le seuil choisi par l'abonné, ou le défaut : celui du panneau
+ * d'administration (`seuilCouvertureParDefaut`), 50 % à défaut.
+ */
+export function seuilDe(prefs: unknown, defaut: number = SEUIL_COUVERTURE_DEFAUT): number {
+  return seuilChoisi(prefs) ?? seuilValide(defaut) ?? SEUIL_COUVERTURE_DEFAUT;
 }
 
 /** La couverture atteint-elle le seuil ? Un gain garanti nul ou négatif, jamais. */
