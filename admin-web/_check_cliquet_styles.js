@@ -20,9 +20,9 @@ const fs = require('fs');
 const path = require('path');
 
 const PLAFONDS = {
-  stylesEnLigne:     1002,
-  taillesDistinctes: 61,
-  couleursEnDur:     154,   // 232 avant le passage des teintes d'état aux jetons
+  stylesEnLigne:     1001,
+  taillesDistinctes: 58,
+  couleursEnDur:     119,   // 232 avant le passage des teintes d'état aux jetons ; 154 avant la sortie des styles de la connexion
 };
 
 const dossier = path.join(__dirname, 'views');
