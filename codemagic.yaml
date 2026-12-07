@@ -15,7 +15,11 @@
 definitions:
   env_flutter: &env_flutter
     flutter: 3.41.9
-    xcode: latest
+    # Fixé le 7 décembre 2026 : « latest » est passé à Xcode 27.2 et le build
+    # n° 72 a échoué (dépendances sous iOS 15), alors que le n° 71 réussissait
+    # avec Xcode 26.6. Repasser à une version plus récente exprès, en vérifiant
+    # le premier build qui suit.
+    xcode: 26.6
     cocoapods: default
     groups:
       # Groupe à créer dans Codemagic, avec ces deux variables marquées
@@ -188,7 +192,7 @@ workflows:
       app_store_connect: "Codemagic CI – Gestionnaire"
     environment:
       flutter: 3.41.9
-      xcode: latest
+      xcode: 26.6   # comme env_flutter : voir le 7 décembre 2026 plus haut
       cocoapods: default
       groups:
         - google_firebase
