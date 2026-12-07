@@ -15,6 +15,7 @@ import { enrichissementsFootball } from './enrichissements_football';
 import { exigerQuotaEnrichissement, responseFootball } from './cache_football';
 import { traduireAbsence, estSuspension } from './traduction_absences';
 import { noterQuota } from './etat_taches';
+import { motifDuRefus, refusDuFournisseur, refusReseau, reussiteDuFournisseur } from './fournisseur_football';
 import { compterAppel } from './consommation_football.service';
 import { journal } from '../utils/logger';
 import { observerRencontres } from './estimation_chrono';
@@ -393,9 +394,18 @@ export class ApiFootballService {
       (r) => { noterQuota(r.headers as any);
         const rejected = !!r.data?.errors && Object.keys(r.data.errors).length > 0;
         compterAppel(r.config, { entetes: r.headers as any, echec: rejected });
-        if (rejected) throw new Error('Football provider rejected request');
+        // Refus et réponses valides tiennent l'état du fournisseur, rendu au
+        // tableau de bord : une série de refus déclenche l'alerte.
+        if (rejected) {
+          refusDuFournisseur(motifDuRefus(r.data.errors));
+          throw new Error('Football provider rejected request');
+        }
+        reussiteDuFournisseur();
         return r; },
-      (e) => { compterAppel(e?.config, { echec: true, entetes: e?.response?.headers }); return Promise.reject(e); },
+      (e) => { compterAppel(e?.config, { echec: true, entetes: e?.response?.headers });
+        const motif = refusReseau(e);
+        if (motif) refusDuFournisseur(motif);
+        return Promise.reject(e); },
     );
   }
 

@@ -243,6 +243,32 @@ const views = [
       sauvegarde: null,
     },
   }],
+  // Le fournisseur des données football refuse tout depuis 10 h (7 décembre
+  // 2026) : la synchronisation « réussit » quand même, la tuile doit rougir.
+  ['dashboard (données football refusées)', 'dashboard', {
+    ...base, page: 'dashboard', isMain: true, montrerSante: true,
+    stats: { totalUsers: 412, premiumUsers: 38, pendingTx: 0, publishedToday: 0, activeUsers: 7 },
+    pending: { data: [], total: 0 }, proofs: { data: [], total: 0 },
+    activeBansCount: 0, recentBans: [], recentLogs: [], settings: {}, file: [],
+    compteService: { ok: true, configure: true, le: new Date(Date.now() - 5 * 60000).toISOString() },
+    sante: {
+      api: { demarreLe: new Date(Date.now() - 3 * 3600000).toISOString(), node: 'v24' },
+      base: { ok: true, latenceMs: 3 },
+      taches: { synchronisation_scores: { derniereReussite: new Date(Date.now() - 30000).toISOString(), dernierEchec: null } },
+      quotaFootball: { limite: 7500, restant: 7392, releveLe: new Date().toISOString() },
+      fournisseurFootball: {
+        refusDepuis: new Date(Date.now() - 10 * 3600000).toISOString(), dernierRefus: new Date().toISOString(),
+        derniereReussite: new Date(Date.now() - 10 * 3600000 - 30000).toISOString(),
+        motif: 'access : Your subscription has expired', refus: 3589,
+        alerteLe: new Date(Date.now() - 10 * 3600000 + 600000).toISOString(),
+      },
+      processusTaches: { separe: false, silencieux: false, demarreLe: null, publieLe: null },
+      fileStore: { traitee: 12 },
+      preuves: { nombre: 0, plusAncienne: null },
+      sauvegarde: { derniere: new Date(Date.now() - 9 * 3600000).toISOString(), taille: '2.1M', panneau: true,
+                    copieDistante: { distante: new Date(Date.now() - 9 * 3600000).toISOString() } },
+    },
+  }],
   ['dashboard (santé illisible)', 'dashboard', {
     ...base, page: 'dashboard', isMain: true, montrerSante: true,
     stats: { totalUsers: 0, premiumUsers: 0, pendingTx: 0, publishedToday: 0, activeUsers: 0 },

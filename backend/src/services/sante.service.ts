@@ -65,13 +65,14 @@ export async function lireSante() {
   const { demarreLe } = etatDesTaches();
   // Les tâches tournent dans l'API, ou dans pronowin-taches (P1) : leur état
   // vient alors de ce qu'il a publié en base.
-  let { taches, quotaFootball } = etatDesTaches();
+  let { taches, quotaFootball, fournisseurFootball } = etatDesTaches();
   let processusTaches: { separe: boolean; demarreLe: string | null; publieLe: string | null; silencieux: boolean } =
     { separe: false, demarreLe, publieLe: null, silencieux: false };
   if (!tachesDansLApi()) {
     const publie = await lireEtatPublie();
     taches = publie?.taches ?? {};
     quotaFootball = publie?.quotaFootball ?? null;
+    fournisseurFootball = publie?.fournisseurFootball ?? fournisseurFootball;
     processusTaches = {
       separe:     true,
       demarreLe:  publie?.demarreLe ?? null,
@@ -86,6 +87,7 @@ export async function lireSante() {
     taches,
     processusTaches,
     quotaFootball,
+    fournisseurFootball,
     fileStore,
     preuves,
     sauvegarde,

@@ -51,7 +51,24 @@
     const quotaTxt = quotaValide
       ? `${q.restant.toLocaleString('fr-FR')} requêtes restantes sur ${q.limite.toLocaleString('fr-FR')} (${(100 * q.restant / q.limite).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %). Relevé ${_depuis(q.releveLe) || 'non daté'}.`
       : 'Quota non disponible';
-    if (!sync) {
+    // Le fournisseur refuse toutes nos requêtes (7 décembre 2026) : la
+    // synchronisation « réussit » sans relever aucun match, il faut donc le
+    // lire ici. Rouge au-delà de deux minutes sans une seule réponse valide ;
+    // un refus isolé se referme seul à la réponse suivante.
+    const fz = _s.fournisseurFootball;
+    const refusMin = fz && fz.refusDepuis ? (Date.now() - new Date(fz.refusDepuis).getTime()) / 60000 : 0;
+    if (fz && fz.refusDepuis) {
+      const heure = new Date(fz.refusDepuis).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Ouagadougou' });
+      _tuiles.push({
+        etat: refusMin >= 2 ? 'err' : 'warn',
+        titre: 'Scores',
+        valeur: 'Données football refusées',
+        detail: `Le fournisseur refuse nos requêtes depuis ${heure} UTC (${_depuis(fz.refusDepuis)}) : ${fz.refus.toLocaleString('fr-FR')} refus. `
+              + `Motif : ${fz.motif || 'aucun'}. Plus de scores, de direct ni de règlement. `
+              + 'Vérifiez l\'abonnement et le quota du compte API-Football.'
+              + (fz.alerteLe ? ` Alerte envoyée ${_depuis(fz.alerteLe)}.` : ''),
+      });
+    } else if (!sync) {
       _tuiles.push({ etat: 'neutre', titre: 'Scores', valeur: 'Pas encore de synchronisation', detail: quotaTxt + ' depuis le démarrage' });
     } else {
       const retard = _ageH(sync.derniereReussite) > 0.25;
