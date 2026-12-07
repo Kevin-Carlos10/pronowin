@@ -81,6 +81,7 @@ const MARCHES = [
   { nom: 'Goal In Added Time',           options: ['ouiNon'],              donnees: 'evenements' },
   { nom: 'First To Score Goals',         options: ['nButs', 'premier'],    donnees: 'evenements' },
   { nom: 'Score First And Lose',         options: ['equipe', 'ouiNon'],    donnees: 'evenements' },
+  { nom: '2Up',                          options: ['equipe'],              donnees: 'evenements' },
   { nom: 'Own Goal',                     options: ['ouiNon'],              donnees: 'evenements' },
   // ── Phase 2 : penalties et expulsions ──
   { nom: 'Penalty Awarded',              options: ['ouiNon'],              donnees: 'evenements' },
@@ -324,6 +325,19 @@ const VERDICTS = {
   },
   'Score First And Lose':    (t, c) => c.buts && c.buts.length > 0
     && c.buts[0].equipe === t.equipe && gagnant(c.ft) === autre(t.equipe),
+  // 2Up (7 décembre 2026) : gagné dès que l'équipe compte deux buts d'avance,
+  // même si elle se fait rejoindre ou battre ensuite ; sinon, réglé sur le
+  // résultat final. Les buts du temps réglementaire seulement, comme le score
+  // qui règle les autres marchés.
+  '2Up': (t, c) => {
+    if (!c.buts) return null;
+    const s = { home: 0, away: 0 };
+    for (const b of c.buts) {
+      s[b.equipe === 'Home' ? 'home' : 'away']++;
+      if (buts(s, t.equipe) - encaisses(s, t.equipe) >= 2) return true;
+    }
+    return gagnant(c.ft) === t.equipe;
+  },
   'Own Goal':                (t, c) => c.buts && evenementsReglementaires(c.donnees)
     .some(e => e.type === 'Goal' && e.detail === 'Own Goal'),
   'Penalty Awarded':         (t, c) => c.buts && evenementsReglementaires(c.donnees).some(PENALTY),

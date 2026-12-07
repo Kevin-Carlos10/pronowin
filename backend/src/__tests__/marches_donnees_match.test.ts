@@ -262,3 +262,55 @@ describe('le règlement d\'un pronostic, au bon moment', () => {
     expect(lireFiche).not.toHaveBeenCalled();
   });
 });
+
+describe('2Up : gagné dès deux buts d\'avance (7 décembre 2026)', () => {
+  const avec = (events: any[]) => normaliserDonnees(fiche({ events }));
+  const r2 = (valeur: string, ft: { home: number; away: number }, fh: { home: number; away: number }, d: any) =>
+    regler('2Up', valeur, ft, fh, d);
+
+  it('Villa ne mène jamais de deux buts, le match finit nul : perdu des deux côtés', () => {
+    expect(r('2Up', 'Home')).toBe('LOSS');
+    expect(r('2Up', 'Away')).toBe('LOSS');
+  });
+
+  it('2-0, puis rejoint à 2-2 : gagné quand même', () => {
+    const d = avec([ev(10, null, 66, 'Goal', 'Normal Goal'), ev(30, null, 66, 'Goal', 'Normal Goal'),
+      ev(60, null, 55, 'Goal', 'Normal Goal'), ev(80, null, 55, 'Goal', 'Normal Goal')]);
+    expect(r2('Home', { home: 2, away: 2 }, { home: 2, away: 0 }, d)).toBe('WIN');
+    expect(r2('Away', { home: 2, away: 2 }, { home: 2, away: 0 }, d)).toBe('LOSS');
+  });
+
+  it('mené 0-2 puis vainqueur 3-2 : les deux sélections gagnent, comme chez les opérateurs', () => {
+    const d = avec([ev(5, null, 55, 'Goal', 'Normal Goal'), ev(20, null, 55, 'Goal', 'Normal Goal'),
+      ev(55, null, 66, 'Goal', 'Penalty'), ev(70, null, 66, 'Goal', 'Normal Goal'), ev(88, null, 66, 'Goal', 'Normal Goal')]);
+    expect(r2('Away', { home: 3, away: 2 }, { home: 0, away: 2 }, d)).toBe('WIN');   // 0-2 à la 20e
+    expect(r2('Home', { home: 3, away: 2 }, { home: 0, away: 2 }, d)).toBe('WIN');   // vainqueur à la fin
+  });
+
+  it('sans deux buts d\'avance : le résultat final décide', () => {
+    const d = avec([ev(40, null, 66, 'Goal', 'Normal Goal'), ev(41, null, 66, 'Card', 'Yellow Card')]);
+    expect(r2('Home', { home: 1, away: 0 }, { home: 1, away: 0 }, d)).toBe('WIN');
+    expect(r2('Away', { home: 1, away: 0 }, { home: 1, away: 0 }, d)).toBe('LOSS');
+  });
+
+  it('un but contre son camp compte pour l\'équipe qui en profite', () => {
+    // 2-0 pour Villa grâce à un contre son camp de Brentford, puis 2-1.
+    const d = avec([ev(15, null, 66, 'Goal', 'Normal Goal'), ev(33, null, 55, 'Goal', 'Own Goal'),
+      ev(75, null, 55, 'Goal', 'Normal Goal')]);
+    expect(r2('Home', { home: 2, away: 1 }, { home: 2, away: 0 }, d)).toBe('WIN');
+  });
+
+  it('un but absent du flux : laissé à la main', () => {
+    const d = avec([ev(10, null, 66, 'Goal', 'Normal Goal')]);
+    expect(r2('Home', { home: 2, away: 0 }, { home: 1, away: 0 }, d)).toBeNull();
+  });
+
+  it('le panneau construit la valeur, le libellé se lit dans les deux langues', () => {
+    expect(encoder('2Up', { equipe: 'Away' })).toBe('Away');
+    expect(MARCHES.find((m: any) => m.nom === '2Up')).toMatchObject({ donnees: 'evenements' });
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const football = require('../i18n/football');
+    expect(football.market('2Up', 'fr').text).toBe('2Up (2 buts d\'avance)');
+    expect(football.market('2Up', 'en').text).toBe('2Up');
+  });
+});

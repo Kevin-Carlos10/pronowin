@@ -423,6 +423,15 @@ const footballCatalogJson = r'''{
       "aliases": []
     },
     {
+      "en": "2Up",
+      "fr": "2Up (2 buts d'avance)",
+      "aliases": [
+        "2 Up",
+        "2 Up - Early Payout",
+        "2Up (2 goals ahead)"
+      ]
+    },
+    {
       "en": "Own Goal",
       "fr": "But contre son camp",
       "aliases": []
