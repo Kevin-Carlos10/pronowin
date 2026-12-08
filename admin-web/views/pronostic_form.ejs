@@ -1090,6 +1090,7 @@ const MP_TEXTES = <%- JSON.stringify({
   groupeScore: uiText('Réglés avec le score'),
   groupeEvenements: uiText('Réglés avec les événements du match'),
   groupeStatistiques: uiText('Réglés avec les statistiques du match'),
+  noteAnticipe: uiText('Gagné pendant le match dès deux buts d’avance, maintenus 3 minutes. Sinon, réglé sur le résultat final, avec les buts du match, environ 2 h 15 après le coup d’envoi.'),
   noteEvenements: uiText('Réglé avec les buts, cartons et penalties du match, environ 2 h 15 après le coup d’envoi. Si les données ne sont pas sûres (prolongation, flux incomplet), il reste à régler à la main.'),
   noteStatistiques: uiText('Réglé avec les statistiques du match (corners, cartons), environ 2 h 15 après le coup d’envoi. Sans statistiques, il reste à régler à la main.'),
   incomplet: uiText('Choisis toutes les options du marché.'),
@@ -1199,7 +1200,8 @@ function mpAfficherOptions() {
   zone.innerHTML = '';
   const marche = PronoMarches.MARCHES.find(m => m.nom === nom);
   const note = document.getElementById('mp-note');
-  note.textContent = marche && marche.donnees === 'evenements' ? MP_TEXTES.noteEvenements
+  note.textContent = marche && marche.anticipe ? MP_TEXTES.noteAnticipe
+    : marche && marche.donnees === 'evenements' ? MP_TEXTES.noteEvenements
     : marche && marche.donnees === 'statistiques' ? MP_TEXTES.noteStatistiques
     : marche && marche.donnees === 'joueurs' ? MP_TEXTES.noteJoueurs : '';
   note.hidden = !note.textContent;

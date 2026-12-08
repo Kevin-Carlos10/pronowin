@@ -158,6 +158,7 @@
   "Réglés avec le score": "Settled from the score",
   "Réglés avec les événements du match": "Settled from match events",
   "Réglés avec les statistiques du match": "Settled from match statistics",
+  "Gagné pendant le match dès deux buts d’avance, maintenus 3 minutes. Sinon, réglé sur le résultat final, avec les buts du match, environ 2 h 15 après le coup d’envoi.": "Won during the match as soon as the team leads by two goals for 3 minutes. Otherwise settled on the final result, from the match goals, about 2 h 15 after kick-off.",
   "Réglé avec les buts, cartons et penalties du match, environ 2 h 15 après le coup d’envoi. Si les données ne sont pas sûres (prolongation, flux incomplet), il reste à régler à la main.": "Settled from the match goals, cards and penalties, about 2 h 15 after kick-off. If the data is not reliable (extra time, incomplete feed), it stays to be settled by hand.",
   "Réglé avec les statistiques du match (corners, cartons), environ 2 h 15 après le coup d’envoi. Sans statistiques, il reste à régler à la main.": "Settled from the match statistics (corners, cards), about 2 h 15 after kick-off. Without statistics, it stays to be settled by hand.",
   "Joueur": "Player",
