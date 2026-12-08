@@ -12,6 +12,7 @@ import { refusDePari } from './verrou_pari';
 // sans base de données (cf. settlement.ts).
 import { _resolvePronosticResult, type ScoreLine } from './settlement';
 import { resoudrePronostic } from './donnees_reglement';
+import { reglerPendantLeDirect } from './reglement_direct';
 import { estVerrouille } from './verrou_pronostic';
 import { construireRecherche } from './recherche_matchs';
 import { ErreurMetier } from '../utils/erreurs';
@@ -946,6 +947,13 @@ export class PronosticsService {
           for (const userId of parSuivi) envoyer(userId, false);
         }
       }
+    }
+
+    // 3bis. Les pronostics déjà gagnés pendant le match : le 2Up, dès deux
+    //      buts d'avance (reglement_direct.ts, 8 décembre 2026).
+    if (enDirect?.length) {
+      resolved += await reglerPendantLeDirect(enDirect)
+        .catch((err: any) => { journal.error('[PronoSvc]', err.message); return 0; });
     }
 
     // 4. Résoudre les pronostics publiés dont le match est déjà FINISHED en base

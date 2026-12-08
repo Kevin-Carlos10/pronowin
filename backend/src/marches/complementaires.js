@@ -12,7 +12,9 @@
 //   - phase 2 : réglés avec les événements du match (buts et leur minute,
 //     cartons, penalties) ou ses statistiques (corners, cartons jaunes),
 //     lus auprès du fournisseur une fois le match terminé
-//     (services/donnees_reglement.ts) ;
+//     (services/donnees_reglement.ts) ; ceux marqués `anticipe` se règlent
+//     dès que leur gain est acquis, pendant le match (reglerEnDirect,
+//     services/reglement_direct.ts) ;
 //   - phase 3 : réglés avec les statistiques d'un joueur (buts, passes
 //     décisives, tirs, fautes, cartons), de la même lecture. Un joueur qui
 //     n'a pas joué : pari remboursé, comme chez 1xBet.
@@ -53,7 +55,7 @@ const LIGNES_PAR_OPTION = {
 //   tirs, tirsCadres, fautes : Over n | Under n
 //
 // `donnees` : ce qu'il faut en plus du score — 'evenements', 'statistiques'
-// ou 'joueurs'.
+// ou 'joueurs'. `anticipe` : gagné pendant le match, dès que c'est acquis.
 const MARCHES = [
   // ── Phase 1 : le score suffit ──
   { nom: 'To Win Either Half',           options: ['equipe', 'ouiNon'],                    miTemps: true },
@@ -79,7 +81,7 @@ const MARCHES = [
   { nom: 'Goal In Added Time',           options: ['ouiNon'],              donnees: 'evenements' },
   { nom: 'First To Score Goals',         options: ['nButs', 'premier'],    donnees: 'evenements' },
   { nom: 'Score First And Lose',         options: ['equipe', 'ouiNon'],    donnees: 'evenements' },
-  { nom: '2Up',                          options: ['equipe'],              donnees: 'evenements' },
+  { nom: '2Up',                          options: ['equipe'],              donnees: 'evenements', anticipe: true },
   { nom: 'Own Goal',                     options: ['ouiNon'],              donnees: 'evenements' },
   // ── Phase 2 : penalties et expulsions ──
   { nom: 'Penalty Awarded',              options: ['ouiNon'],              donnees: 'evenements' },
@@ -234,25 +236,36 @@ function chronologie(donnees, ft, fh) {
   // n'est pas arrivé. Un 0-0 « sans rien » ne se distinguerait pas d'une
   // panne, et dirait « pas de penalty, pas d'expulsion » sans le savoir.
   if (donnees.evenements.length === 0) return null;
-  const buts = donnees.evenements.filter(e => e.type === 'Goal' && e.detail !== 'Missed Penalty' && e.minute <= 90);
-  for (const lecture of ['adverse', 'meme']) {
-    const liste = buts.map(e => ({
-      minute: e.minute, extra: e.extra ?? 0,
-      equipe: e.detail === 'Own Goal' && lecture === 'adverse' ? autre(e.equipe) : e.equipe,
-    }));
-    const compte = (filtre) => {
-      const s = { home: 0, away: 0 };
-      for (const b of liste.filter(filtre)) s[b.equipe === 'Home' ? 'home' : 'away']++;
-      return s;
-    };
-    const fin = compte(() => true);
-    const pause = compte(b => b.minute <= 45);
+  for (const liste of lecturesDesButs(donnees.evenements)) {
+    const fin = compter(liste, () => true);
+    const pause = compter(liste, b => b.minute <= 45);
     if (fin.home === ft.home && fin.away === ft.away
         && (!fh || (pause.home === fh.home && pause.away === fh.away))) {
-      return liste.sort((a, b) => a.minute - b.minute || a.extra - b.extra);
+      return liste;
     }
   }
   return null;
+}
+
+/**
+ * Les buts du temps réglementaire dans l'ordre, sous les deux lectures d'un
+ * but contre son camp (l'équipe nommée par le fournisseur en profite, ou
+ * c'est l'autre).
+ */
+function lecturesDesButs(evenements) {
+  const buts = evenements.filter(e => e.type === 'Goal' && e.detail !== 'Missed Penalty' && e.minute <= 90);
+  return ['adverse', 'meme'].map(lecture => buts
+    .map(e => ({
+      minute: e.minute, extra: e.extra ?? 0,
+      equipe: e.detail === 'Own Goal' && lecture === 'adverse' ? autre(e.equipe) : e.equipe,
+    }))
+    .sort((a, b) => a.minute - b.minute || a.extra - b.extra));
+}
+
+function compter(liste, filtre) {
+  const s = { home: 0, away: 0 };
+  for (const b of liste.filter(filtre)) s[b.equipe === 'Home' ? 'home' : 'away']++;
+  return s;
 }
 
 /** Le score à la minute n incluse (« 45 » compte le temps additionnel de la 1re mi-temps). */
@@ -327,15 +340,7 @@ const VERDICTS = {
   // même si elle se fait rejoindre ou battre ensuite ; sinon, réglé sur le
   // résultat final. Les buts du temps réglementaire seulement, comme le score
   // qui règle les autres marchés.
-  '2Up': (t, c) => {
-    if (!c.buts) return null;
-    const s = { home: 0, away: 0 };
-    for (const b of c.buts) {
-      s[b.equipe === 'Home' ? 'home' : 'away']++;
-      if (buts(s, t.equipe) - encaisses(s, t.equipe) >= 2) return true;
-    }
-    return gagnant(c.ft) === t.equipe;
-  },
+  '2Up': (t, c) => c.buts && (deuxButsDAvance(c.buts, t.equipe) || gagnant(c.ft) === t.equipe),
   'Own Goal':                (t, c) => c.buts && evenementsReglementaires(c.donnees)
     .some(e => e.type === 'Goal' && e.detail === 'Own Goal'),
   'Penalty Awarded':         (t, c) => c.buts && evenementsReglementaires(c.donnees).some(PENALTY),
@@ -360,6 +365,16 @@ const VERDICTS = {
   'Player Fouls Drawn':           (t, c) => respecte(t.fautes, c.joueur.fautesSubies),
   'Player Fouls Committed':       (t, c) => respecte(t.fautes, c.joueur.fautesCommises),
 };
+
+/** L'équipe a-t-elle compté, à un moment, deux buts d'avance ? */
+function deuxButsDAvance(liste, equipe) {
+  const s = { home: 0, away: 0 };
+  for (const b of liste) {
+    s[b.equipe === 'Home' ? 'home' : 'away']++;
+    if (buts(s, equipe) - encaisses(s, equipe) >= 2) return true;
+  }
+  return false;
+}
 
 // Un carton rouge du temps réglementaire (deuxième jaune compris) — ou relevé
 // par les statistiques, quand le flux d'événements l'aurait manqué.
@@ -419,4 +434,48 @@ function regler(nom, valeur, ft, fh, donnees) {
   return verdict ? 'WIN' : 'LOSS';
 }
 
-module.exports = { MARCHES, JETONS, LIGNES, LIGNES_PAR_OPTION, MINUTES, encoder, regler, besoinDeDonnees, lireJoueur };
+// ── Régler pendant le match ─────────────────────────────────────────────────
+
+// Ce qui est acquis avant la fin du match, pour les marchés `anticipe`.
+const ACQUIS_EN_DIRECT = {
+  '2Up': (t, liste) => deuxButsDAvance(liste, t.equipe),
+};
+
+// Les phases du temps réglementaire. La prolongation (ET, BT, P), un match
+// interrompu (INT) ou suspendu ne règlent rien : la fin du match s'en charge.
+const PHASES_REGLEMENTAIRES = ['1H', 'HT', '2H'];
+
+/**
+ * 'WIN' si le pronostic est déjà gagné pendant le match, sinon `null` : on
+ * attend la suite, puis la fin du match (regler).
+ *
+ * `direct` : { statut: '1H' | 'HT' | '2H' | …, score: { home, away },
+ * evenements: [{ minute, extra, equipe: 'Home'|'Away', type, detail }] }.
+ *
+ * Même garde-fou que chronologie() : les buts du flux doivent retomber
+ * exactement sur le score affiché. Un but tout juste marqué et pas encore
+ * dans le flux, ou retiré par la VAR mais resté dans la liste, laissent le
+ * pronostic en attente. Si les deux lectures d'un but contre son camp
+ * retombent sur le score, il faut qu'elles disent toutes deux « gagné ».
+ */
+function reglerEnDirect(nom, valeur, direct) {
+  const m = marche(nom);
+  if (!m || !m.anticipe || !ACQUIS_EN_DIRECT[nom] || !direct) return null;
+  if (!PHASES_REGLEMENTAIRES.includes(direct.statut) || !direct.score || !Array.isArray(direct.evenements)) return null;
+  const t = lire(m, valeur);
+  if (!t) return null;
+  const { home, away } = direct.score;
+  if (!Number.isInteger(home) || !Number.isInteger(away)) return null;
+  const coherentes = lecturesDesButs(direct.evenements).filter(liste => {
+    const s = compter(liste, () => true);
+    return s.home === home && s.away === away;
+  });
+  if (coherentes.length === 0) return null;
+  return coherentes.every(liste => ACQUIS_EN_DIRECT[nom](t, liste)) ? 'WIN' : null;
+}
+
+/** Les noms des marchés réglés pendant le match. */
+function marchesAnticipes() { return MARCHES.filter(m => m.anticipe).map(m => m.nom); }
+
+module.exports = { MARCHES, JETONS, LIGNES, LIGNES_PAR_OPTION, MINUTES, encoder, regler, besoinDeDonnees, lireJoueur,
+  reglerEnDirect, marchesAnticipes };
