@@ -66,6 +66,9 @@ class _PronosticCard extends ConsumerWidget {
     final awayScore  = prono['away_score'];
     final hasScore   = homeScore != null && awayScore != null;
     final result     = prono['result'] as String?; // 'WIN' | 'LOSS' | null
+    // Le verdict se montre dès qu'il est connu : un 2Up est gagné pendant
+    // le match, dès deux buts d'avance (8 décembre 2026).
+    final verdictConnu = result != null && (isFinished || isLive);
     final matchId    = prono['match_id'] as String? ?? '';
     final favoris    = ref.watch(favorisProvider).valueOrNull;
     final isFav      = favoris?.matchIds.contains(matchId) ?? false;
@@ -82,9 +85,9 @@ class _PronosticCard extends ConsumerWidget {
 
     // Couleur bordure selon résultat
     Color borderColor;
-    if (isFinished && result == 'WIN') {
+    if (verdictConnu && result == 'WIN') {
       borderColor = context.cl.success.withValues(alpha: 0.5);
-    } else if (isFinished && result == 'LOSS') {
+    } else if (verdictConnu && result == 'LOSS') {
       borderColor = context.cl.error.withValues(alpha: 0.4);
     } else if (isLive) {
       borderColor = context.cl.error.withValues(alpha: 0.5);
@@ -350,7 +353,7 @@ class _PronosticCard extends ConsumerWidget {
             // ── Ligne 3 : le panneau pronostic ─────────────────────────────
             // Marché en petit, choix en gros — comme « 1X2 / 2.976 » chez
             // 1xBet, et comme la carte vedette en tête de cet écran.
-            if (isFinished && result != null)
+            if (verdictConnu)
               Row(children: [_ResultBadge(result: result)])
             else if (isLocked)
               Container(
@@ -455,8 +458,8 @@ class _PronosticCard extends ConsumerWidget {
                 ),
               ),
 
-            // Prono label sous le score (matchs terminés débloqués)
-            if (!compact && isFinished && !isLocked && (prono['prediction_label'] as String? ?? '').isNotEmpty)
+            // Prono label sous le score (matchs terminés ou réglés, débloqués)
+            if (!compact && (isFinished || verdictConnu) && !isLocked && (prono['prediction_label'] as String? ?? '').isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Row(
