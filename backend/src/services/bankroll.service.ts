@@ -12,6 +12,7 @@ import { PlafondExposition, engageEnCours, plafondExposition, verifierPlafond } 
 import {
   annulerSelectionsDuPronostic, notifierReglementsCombines, reglerSelectionsDuPronostic, type ReglementCombine,
 } from './combines.service';
+import { detacherSelectionsPubliees } from './combines_publies.service';
 import { annulerCouverturesDuPronostic, reglerCouverturesDuPronostic } from './couvertures_enregistrees.service';
 import {
   COLONNES_MISE, resultatDeMise, resultatsRegles, totaux, type MiseLue, type ResultatRegle,
@@ -681,6 +682,9 @@ export async function annulerParisSelectionModifiee(tx: Tx, pronosticId: string)
   // notification ici : on est dans la transaction de l'appelant.
   await annulerCouverturesDuPronostic(tx, pronosticId);
   await annulerSelectionsDuPronostic(tx, pronosticId);
+  // Les combinés publiés par l'équipe (11 décembre 2026) : la sélection du
+  // coupon ne suit pas le pronostic modifié, elle se règle désormais à la main.
+  await detacherSelectionsPubliees(tx, pronosticId);
   const paris = await tx.bankrollBet.findMany({
     where:   { pronosticId, result: null },
     include: { bankroll: { select: { userId: true, currency: true } } },

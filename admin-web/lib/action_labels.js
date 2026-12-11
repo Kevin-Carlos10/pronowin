@@ -74,6 +74,11 @@ const ACTION_LABELS = {
   paiement_mm_reverifie:     { label: 'Paiement Mobile Money revérifié', icon: 'refresh', cat: 'finance' },
   league_visibility_toggle:  { label: 'Ligue affichée/masquée',   icon: 'trophy', cat: 'pronostic' },
   league_visibility_bulk:    { label: 'Ligues modifiées en lot',  icon: 'trophy', cat: 'pronostic' },
+  combine_publie:            { label: 'Combiné publié',           icon: 'clipboard', cat: 'pronostic' },
+  combine_modifie:           { label: 'Combiné corrigé',          icon: 'edit', cat: 'pronostic' },
+  combine_retire:            { label: 'Combiné retiré',           icon: 'eye-off', cat: 'pronostic' },
+  combine_remis:             { label: 'Combiné remis',            icon: 'eye', cat: 'pronostic' },
+  combine_selection_reglee:  { label: 'Sélection de combiné réglée', icon: 'check', cat: 'pronostic' },
 };
 /**
  * Catégories, avec leur libellé d'affichage.

@@ -108,6 +108,9 @@ const REGLES: Regle[] = [
   // ── Résumés de match automatiques : la section des actualités ──
   [LIRE,   /^\/admin\/resumes(\/[^/]+)?$/,                        section('actualites', 'read')],
   [ECRIRE, /^\/admin\/resumes\/[^/]+(\/masquer)?$/,               section('actualites', 'write')],
+  // Les combinés publiés et leur code coupon (11 décembre 2026) : avec les pronostics.
+  [LIRE,   /^\/admin\/combines(\/[^/]+)?$/,                       section('pronostics', 'read')],
+  [ECRIRE, /^\/admin\/combines(\/[^/]+(\/retirer|\/selections\/[^/]+\/resultat)?)?$/, section('pronostics', 'write')],
 
   // ── Programmations : chaque type relève de sa section ──
   [LIRE,   /^\/admin\/programmations\/pronostics$/,                section('pronostics', 'read')],

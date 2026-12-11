@@ -18,6 +18,10 @@ import {
 import {
   programmerPublication, programmerNotification, annulerProgrammation, listerProgrammations,
 } from '../services/programmations.service';
+import {
+  listerCombinesAdmin, lireCombineAdmin, modifierCombine, pronosticsEligibles, publierCombine,
+  reglerSelectionPubliee, retirerCombine,
+} from '../services/combines_publies.service';
 const r   = Router();
 const svc = new AdminAuthService();
 const subSvc = new SubscriptionService();
@@ -284,6 +288,57 @@ r.post('/resumes/:id/masquer', adminMiddleware, async (req: AdminRequest, res) =
     if (!resume) { res.status(404).json({ message: 'Résumé introuvable.' }); return; }
     res.json(resume);
   } catch (e: any) { repondreErreur(res, e); }
+});
+
+// ─── Combinés publiés ────────────────────────────────────────────────────────
+//
+// Les combinés de l'équipe et leur code coupon 1xBet (11 décembre 2026,
+// combines_publies.service.ts). `/eligibles` avant `/:id`.
+
+r.get('/combines', adminMiddleware, async (req: AdminRequest, res) => {
+  try { res.json(await listerCombinesAdmin(parseInt(String(req.query.page ?? '1')) || 1)); }
+  catch (e: any) { repondreErreur(res, e); }
+});
+
+r.get('/combines/eligibles', adminMiddleware, async (_req: AdminRequest, res) => {
+  try { res.json({ pronostics: await pronosticsEligibles() }); }
+  catch (e: any) { repondreErreur(res, e); }
+});
+
+r.get('/combines/:id', adminMiddleware, async (req: AdminRequest, res) => {
+  try { res.json(await lireCombineAdmin(req.params.id)); }
+  catch (e: any) { repondreErreur(res, e); }
+});
+
+/** POST /admin/combines — publie ; `notifier` l'annonce à tous. */
+r.post('/combines', adminMiddleware, async (req: AdminRequest, res) => {
+  try {
+    const c = await publierCombine(req.body ?? {}, auteurDe(req));
+    res.status(201).json(await lireCombineAdmin(c.id));
+  } catch (e: any) { repondreErreur(res, e, 422); }
+});
+
+/** POST /admin/combines/:id — titre, analyse et code, avant le premier coup d'envoi. */
+r.post('/combines/:id', adminMiddleware, async (req: AdminRequest, res) => {
+  try {
+    await modifierCombine(req.params.id, req.body ?? {});
+    res.json(await lireCombineAdmin(req.params.id));
+  } catch (e: any) { repondreErreur(res, e, 422); }
+});
+
+/** POST /admin/combines/:id/retirer — { retire: true } le retire de l'application, false l'y remet. */
+r.post('/combines/:id/retirer', adminMiddleware, async (req: AdminRequest, res) => {
+  try {
+    if (typeof req.body?.retire !== 'boolean') { res.status(422).json({ message: 'retire : vrai ou faux.' }); return; }
+    await retirerCombine(req.params.id, req.body.retire);
+    res.json(await lireCombineAdmin(req.params.id));
+  } catch (e: any) { repondreErreur(res, e); }
+});
+
+/** POST /admin/combines/:id/selections/:selectionId/resultat — { resultat: WIN | LOSS | PUSH | null }. */
+r.post('/combines/:id/selections/:selectionId/resultat', adminMiddleware, async (req: AdminRequest, res) => {
+  try { res.json(await reglerSelectionPubliee(req.params.id, req.params.selectionId, req.body?.resultat ?? null)); }
+  catch (e: any) { repondreErreur(res, e); }
 });
 
 // ─── Avis des utilisateurs ───────────────────────────────────────────────────

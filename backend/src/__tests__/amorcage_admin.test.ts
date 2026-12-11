@@ -60,6 +60,11 @@ jest.mock('../services/programmations.service', () => ({
   programmerPublication: async () => ({}), programmerNotification: async () => ({}),
   annulerProgrammation: async () => ({}), listerProgrammations: async () => ({}),
 }));
+jest.mock('../services/combines_publies.service', () => ({
+  listerCombinesAdmin: async () => ({}), lireCombineAdmin: async () => ({}), modifierCombine: async () => ({}),
+  pronosticsEligibles: async () => [], publierCombine: async () => ({}), reglerSelectionPubliee: async () => ({}),
+  retirerCombine: async () => ({}),
+}));
 
 const ENV_INITIAL = { ...process.env };
 afterEach(() => { process.env = { ...ENV_INITIAL }; });

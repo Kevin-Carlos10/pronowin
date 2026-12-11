@@ -34,6 +34,7 @@ import '../../../../shared/utils/bilan_paris.dart';
 import '../../../../shared/providers/favoris_provider.dart';
 import '../../../../shared/widgets/suivre_match.dart';
 import '../../../actualites/actualites.dart';
+import '../../../combines/combines_publies.dart';
 import '../../../actualites/page_actus.dart' show ouvrirActu;
 import '../../../../shared/utils/verrou_pari.dart';
 import '../../../../shared/utils/verrou_pronostic.dart';
@@ -276,6 +277,7 @@ class _AccueilPageState extends ConsumerState<AccueilPage>
           ref.invalidate(statsJourProvider);
           ref.invalidate(nextPronosticProvider);
           ref.invalidate(currentSubscriptionProvider);
+          ref.invalidate(combinesPubliesProvider);
           // L'indicateur reste affiché jusqu'au retour des données, au lieu
           // de se refermer avant la première réponse.
           await attendreChargements([
@@ -285,6 +287,7 @@ class _AccueilPageState extends ConsumerState<AccueilPage>
             ref.read(statsJourProvider.future),
             ref.read(nextPronosticProvider.future),
             ref.read(currentSubscriptionProvider.future),
+            ref.read(combinesPubliesProvider.future),
           ]);
         },
         child: CustomScrollView(
@@ -341,6 +344,11 @@ class _AccueilPageState extends ConsumerState<AccueilPage>
                     .fadeIn(duration: 500.ms)
                     .slideY(begin: 0.08, end: 0, duration: 400.ms,
                         curve: Curves.easeOutCubic),
+
+                  // ─── COMBINÉ DU JOUR (11 décembre 2026) ────────────────────
+                  // Le prochain combiné de l'équipe ; il mène à l'onglet
+                  // « Combinés » de Pronos.
+                  const CarteCombineDuJour(),
 
                   // ─── CODE PROMO DU PARTENAIRE (7 novembre 2026) ───────────
                   const CarteCodePromo(),

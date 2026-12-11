@@ -28,6 +28,7 @@ import '../../../bankroll/presentation/providers/bankroll_provider.dart';
 import 'package:pronowin/core/config/sans_pari.dart';
 import '../../../../shared/widgets/code_promo.dart';
 import '../../../../core/router/onglet_demarrage.dart';
+import '../../../combines/combines_publies.dart';
 
 /// Entrées animées à la première visite seulement (motion.dart).
 double? get _apparitionPronos => PremiereApparition.valeur('pronos');
@@ -39,7 +40,7 @@ class PronosticsPage extends ConsumerStatefulWidget {
   ConsumerState<PronosticsPage> createState() => _PronosticsPageState();
 }
 
-enum _PronosticsTab { all, forYou, favorites }
+enum _PronosticsTab { all, forYou, favorites, combines }
 
 // ── Importance des championnats ─────────────────────────────────────────────
 // Priorise les grandes compétitions dans l'affichage : sans ça, les sections
@@ -143,6 +144,25 @@ class _PronosticsPageState extends ConsumerState<PronosticsPage> {
         if (mounted) ref.read(ouvrirSurSuivisProvider.notifier).state = false;
       });
     }
+  }
+
+  /// L'onglet demandé par le lien (`/pronostics?onglet=combines`) : la carte
+  /// de l'accueil et la notification d'un nouveau combiné (11 décembre 2026).
+  /// Lu une fois par lien ; ensuite, la page garde le choix de l'utilisateur.
+  String? _ongletDuLien;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    String? onglet;
+    try {
+      onglet = GoRouterState.of(context).uri.queryParameters['onglet'];
+    } catch (_) {
+      onglet = null;
+    }
+    if (onglet == _ongletDuLien) return;
+    _ongletDuLien = onglet;
+    if (onglet == 'combines') _tab = _PronosticsTab.combines;
   }
 
   @override
@@ -258,6 +278,9 @@ class _PronosticsPageState extends ConsumerState<PronosticsPage> {
             data: (d) => _ForYouView(data: d, isPremium: isPremium),
           ),
         ),
+
+        // ── Vue Combinés (11 décembre 2026) ───────────────────────────────────
+        if (_tab == _PronosticsTab.combines) const Expanded(child: VueCombinesPublies()),
 
         // ── Vue Favoris ───────────────────────────────────────────────────────
         if (showFavorites) Expanded(
@@ -1666,6 +1689,14 @@ class _TabToggle extends StatelessWidget {
             badge:  favCount > 0 ? '$favCount' : null,
             onTap:  () => onTab(_PronosticsTab.favorites),
           ),
+          const SizedBox(width: 8),
+          _Tab(
+            key:    const Key('onglet-combines'),
+            label:  tr(context, "Combinés"),
+            icon:   Icons.receipt_long_rounded,
+            active: tab == _PronosticsTab.combines,
+            onTap:  () => onTab(_PronosticsTab.combines),
+          ),
         ]),
       ),
     );
@@ -1679,7 +1710,7 @@ class _Tab extends StatelessWidget {
   final String? badge;
   final Color? color;
   final VoidCallback onTap;
-  const _Tab({required this.label, required this.icon, required this.active,
+  const _Tab({super.key, required this.label, required this.icon, required this.active,
     required this.onTap, this.badge, this.color});
 
   @override

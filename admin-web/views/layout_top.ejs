@@ -133,6 +133,7 @@
 
     <% if (hasPerm('pronostics')) { %>
     <a href="/admin/pronostics" class="nav-item <%= page==='pronostics' ?'active':'' %>"><span class="icon"><svg class="ic" aria-hidden="true"><use href="#ic-ball"/></svg></span> <%= uiText("Pronostics") %></a>
+    <a href="/admin/combines" class="nav-item <%= page==='combines' ?'active':'' %>"><span class="icon"><svg class="ic" aria-hidden="true"><use href="#ic-clipboard"/></svg></span> <%= uiText("Combinés") %></a>
     <% } %>
 
     <% if (hasPerm('abonnements')) { %>

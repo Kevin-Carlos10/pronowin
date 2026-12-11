@@ -449,5 +449,131 @@ module.exports = (app, ctx) => {
     }
   });
 
+  // ─── COMBINÉS PUBLIÉS ─────────────────────────────────────────────────────────
+  //
+  // Les combinés de l'équipe et leur code coupon 1xBet (11 décembre 2026) :
+  // visibles par tous dans l'application, le code réservé aux abonnés Premium.
+  // Les sélections sont celles du coupon : elles ne changent plus après la
+  // publication (backend : combines_publies.service.ts).
+
+  const ficheCombine = (id, message) =>
+    '/admin/combines/' + encodeURIComponent(id) + (message ? '?' + new URLSearchParams([message]) : '');
+  const listeCombines = (message) => '/admin/combines' + (message ? '?' + new URLSearchParams([message]) : '');
+
+  app.get('/admin/combines', requireAuth, requirePerm('pronostics'), async (req, res) => {
+    let donnees = null, erreur = null;
+    const page = Math.max(1, parseInt(String(req.query.page ?? '1'), 10) || 1);
+    try {
+      donnees = (await api(req.admin.jeton).get('/admin/combines', { params: { page } })).data;
+    } catch (e) {
+      if (e.response?.status === 401) return res.redirect('/admin/login?expired=1');
+      erreur = e.response?.data?.message ?? e.message;
+    }
+    res.render('combines', { donnees, erreur, pageCourante: page, success: req.query.success ?? null, error: req.query.error ?? null });
+  });
+
+  // `nouveau` avant `:id`.
+  app.get('/admin/combines/nouveau', requireAuth, requirePerm('pronostics', 'write'), async (req, res) => {
+    let eligibles = [], erreur = null;
+    try {
+      eligibles = (await api(req.admin.jeton).get('/admin/combines/eligibles')).data.pronostics ?? [];
+    } catch (e) {
+      if (e.response?.status === 401) return res.redirect('/admin/login?expired=1');
+      erreur = e.response?.data?.message ?? e.message;
+    }
+    res.render('combine_form', { eligibles, erreur, saisie: null, success: null, error: null });
+  });
+
+  app.post('/admin/combines/nouveau', requireAuth, requirePerm('pronostics', 'write'), async (req, res) => {
+    let selections = [];
+    try { selections = JSON.parse(String(req.body.selections ?? '[]')); } catch { selections = []; }
+    const saisie = {
+      titre: req.body.titre, titre_en: req.body.titre_en, analyse: req.body.analyse, analyse_en: req.body.analyse_en,
+      code_coupon: req.body.code_coupon, notifier: req.body.notifier === '1', selections: Array.isArray(selections) ? selections : [],
+    };
+    try {
+      const r = await api(req.admin.jeton).post('/admin/combines', saisie);
+      logAction(req, 'combine_publie', sanitize(r.data.titre, 80),
+        { id: r.data.id, selections: r.data.selections.length, cote: r.data.coteTotale, notifie: saisie.notifier });
+      res.redirect(ficheCombine(r.data.id, ['success', saisie.notifier
+        ? 'Combiné publié et annoncé : il est dans l’onglet Combinés de l’application.'
+        : 'Combiné publié : il est dans l’onglet Combinés de l’application.']));
+    } catch (e) {
+      if (e.response?.status === 401) return res.redirect('/admin/login?expired=1');
+      // Saisie refusée : le formulaire revient avec ce qui était composé.
+      let eligibles = [];
+      try { eligibles = (await api(req.admin.jeton).get('/admin/combines/eligibles')).data.pronostics ?? []; }
+      catch { /* la liste reste vide : le message dit pourquoi */ }
+      res.status(422).render('combine_form', {
+        eligibles, erreur: null, saisie, success: null, error: e.response?.data?.message ?? e.message,
+      });
+    }
+  });
+
+  app.get('/admin/combines/:id', requireAuth, requirePerm('pronostics'), async (req, res) => {
+    try {
+      const r = await api(req.admin.jeton).get('/admin/combines/' + encodeURIComponent(req.params.id));
+      res.render('combine_detail', {
+        combine: r.data, saisie: null, success: req.query.success ?? null, error: req.query.error ?? null,
+      });
+    } catch (e) {
+      if (e.response?.status === 401) return res.redirect('/admin/login?expired=1');
+      res.redirect(listeCombines(['error', e.response?.status === 404
+        ? 'Combiné introuvable.' : 'Lecture impossible : ' + (e.response?.data?.message ?? e.message)]));
+    }
+  });
+
+  app.post('/admin/combines/:id', requireAuth, requirePerm('pronostics', 'write'), async (req, res) => {
+    const saisie = {
+      titre: req.body.titre, titre_en: req.body.titre_en, analyse: req.body.analyse, analyse_en: req.body.analyse_en,
+      code_coupon: req.body.code_coupon,
+    };
+    try {
+      const r = await api(req.admin.jeton).post('/admin/combines/' + encodeURIComponent(req.params.id), saisie);
+      logAction(req, 'combine_modifie', sanitize(r.data.titre, 80), { id: req.params.id, code: r.data.codeCoupon });
+      res.redirect(ficheCombine(req.params.id, ['success', 'Combiné corrigé : l’application affiche le nouveau texte et le nouveau code.']));
+    } catch (e) {
+      if (e.response?.status === 401) return res.redirect('/admin/login?expired=1');
+      let combine = null;
+      try { combine = (await api(req.admin.jeton).get('/admin/combines/' + encodeURIComponent(req.params.id))).data; }
+      catch { /* l'API ne répond plus : retour à la liste */ }
+      const message = e.response?.data?.message ?? e.message;
+      if (!combine) return res.redirect(listeCombines(['error', 'Correction impossible : ' + message]));
+      res.status(422).render('combine_detail', { combine, saisie, success: null, error: message });
+    }
+  });
+
+  app.post('/admin/combines/:id/retirer', requireAuth, requirePerm('pronostics', 'write'), async (req, res) => {
+    const retire = req.body.retire === '1';
+    try {
+      const r = await api(req.admin.jeton).post('/admin/combines/' + encodeURIComponent(req.params.id) + '/retirer', { retire });
+      logAction(req, retire ? 'combine_retire' : 'combine_remis', sanitize(r.data.titre, 80), { id: req.params.id });
+      res.redirect(ficheCombine(req.params.id, ['success', retire
+        ? 'Combiné retiré : il n’apparaît plus dans l’application.'
+        : 'Combiné remis dans l’application.']));
+    } catch (e) {
+      if (e.response?.status === 401) return res.redirect('/admin/login?expired=1');
+      res.redirect(ficheCombine(req.params.id, ['error', 'Action impossible : ' + (e.response?.data?.message ?? e.message)]));
+    }
+  });
+
+  app.post('/admin/combines/:id/selections/:selectionId/resultat', requireAuth, requirePerm('pronostics', 'write'), async (req, res) => {
+    const brut = String(req.body.resultat ?? '');
+    const resultat = ['WIN', 'LOSS', 'PUSH'].includes(brut) ? brut : null;
+    try {
+      const r = await api(req.admin.jeton).post('/admin/combines/' + encodeURIComponent(req.params.id)
+        + '/selections/' + encodeURIComponent(req.params.selectionId) + '/resultat', { resultat });
+      const s = (r.data.selections ?? []).find(x => x.id === req.params.selectionId);
+      logAction(req, 'combine_selection_reglee', sanitize(`${r.data.titre} · ${s?.rencontre ?? ''}`, 80),
+        { id: req.params.id, selection: req.params.selectionId, resultat });
+      res.redirect(ficheCombine(req.params.id, ['success', resultat
+        ? `Sélection « ${s?.rencontre ?? ''} » réglée.`
+        : `Sélection « ${s?.rencontre ?? ''} » : le résultat fixé à la main est effacé.`]));
+    } catch (e) {
+      if (e.response?.status === 401) return res.redirect('/admin/login?expired=1');
+      res.redirect(ficheCombine(req.params.id, ['error', 'Réglage impossible : ' + (e.response?.data?.message ?? e.message)]));
+    }
+  });
+
   // ─── TRANSACTIONS ─────────────────────────────────────────────────────────────
 };

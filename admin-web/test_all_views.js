@@ -1317,6 +1317,93 @@ const views = [
       masque: false, modifieLe: null, modifiePar: null, dansLeFil: true, quitteLeFil: '2026-10-25T12:22:00Z',
       match: { domicile: 'Sporting CP', exterieur: 'Lask Linz', score: '2-3', date: '2026-10-21T19:00:00Z', pronostique: false } },
   }],
+  // Les combinés publiés (11 décembre 2026) : à venir avec une sélection
+  // VIP, en cours avec une sélection libre à régler, perdu, retiré.
+  ['combinés (liste)', 'combines', {
+    ...base, page: 'combines', erreur: null, pageCourante: 1,
+    donnees: { total: 3, page: 1, parPage: 30, combines: [
+      { id: 'cb1', titre: 'Combiné du jour', titreEn: null, analyse: null, analyseEn: null, codeCoupon: 'K7Q2M', coteTotale: 2.59,
+        premierCoupEnvoi: '2026-12-12T19:00:00Z', retire: false, auteur: 'Carlos', publieLe: '2026-12-11T10:00:00Z',
+        resultat: null, etat: 'a_venir', modifiable: true,
+        selections: [
+          { id: 's1', source: 'pronostic', commence: false, resultat: null, rencontre: 'Arsenal – Chelsea' },
+          { id: 's2', source: 'libre', commence: false, resultat: null, rencontre: 'Lens – Lille' },
+        ] },
+      { id: 'cb2', titre: 'Le combiné du soir', codeCoupon: 'ZZ99', coteTotale: 4.1, premierCoupEnvoi: '2026-12-11T18:00:00Z',
+        retire: false, auteur: 'Carlos', publieLe: '2026-12-11T08:00:00Z', resultat: null, etat: 'en_cours', modifiable: false,
+        selections: [
+          { id: 's3', source: 'libre', commence: true, resultat: null, rencontre: 'Lens – Lille' },
+          { id: 's4', source: 'detachee', commence: true, resultat: null, rencontre: 'PSG – Monaco' },
+        ] },
+      { id: 'cb3', titre: 'Combiné retiré', codeCoupon: 'AB12', coteTotale: 3, premierCoupEnvoi: '2026-12-13T18:00:00Z',
+        retire: true, auteur: 'Carlos', publieLe: '2026-12-10T08:00:00Z', resultat: null, etat: 'a_venir', modifiable: true,
+        selections: [{ id: 's5', source: 'libre', commence: false, resultat: null, rencontre: 'A – B' }] },
+    ] },
+  }],
+  ['combinés (aucun)', 'combines', {
+    ...base, page: 'combines', erreur: null, pageCourante: 1, donnees: { total: 0, page: 1, parPage: 30, combines: [] },
+  }],
+  ['combinés (API muette)', 'combines', {
+    ...base, page: 'combines', donnees: null, erreur: 'connect ECONNREFUSED', pageCourante: 1,
+  }],
+  ['combiné (nouveau)', 'combine_form', {
+    ...base, page: 'combines', erreur: null, saisie: null,
+    eligibles: [
+      { id: 'p1', matchId: 'm1', rencontre: 'Arsenal – Chelsea', ligue: 'Premier League', coupEnvoi: '2026-12-12T19:00:00Z',
+        selection: 'Arsenal gagne', cote: 1.85, premium: false },
+      { id: 'p2', matchId: 'm2', rencontre: 'Real Madrid – Barcelone', ligue: 'La Liga', coupEnvoi: '2026-12-13T20:00:00Z',
+        selection: 'Les deux équipes marquent', cote: 1.62, premium: true },
+    ],
+  }],
+  ['combiné (saisie refusée)', 'combine_form', {
+    ...base, page: 'combines', erreur: null, error: 'Code coupon invalide : 3 à 40 lettres ou chiffres.',
+    saisie: { titre: 'Combiné du jour', titre_en: '', analyse: '', analyse_en: '', code_coupon: 'K7 Q2', notifier: false,
+      selections: [{ pronostic_id: 'p1', cote: 1.9 },
+        { libre: { rencontre: 'Lens – Lille', selection: 'Plus de 1,5 but', selection_en: '', cote: 1.4, coup_envoi: '2026-12-13T15:00:00Z' } }] },
+    eligibles: [{ id: 'p1', matchId: 'm1', rencontre: 'Arsenal – Chelsea', ligue: 'Premier League', coupEnvoi: '2026-12-12T19:00:00Z',
+      selection: 'Arsenal gagne', cote: 1.85, premium: false }],
+  }],
+  ['combiné (pronostics indisponibles)', 'combine_form', {
+    ...base, page: 'combines', erreur: 'connect ECONNREFUSED', saisie: null, eligibles: [],
+  }],
+  ['combiné (fiche à venir)', 'combine_detail', {
+    ...base, page: 'combines', saisie: null,
+    combine: { id: 'cb1', titre: 'Combiné du jour', titreEn: 'Acca of the day', analyse: 'Deux favoris à domicile.', analyseEn: null,
+      codeCoupon: 'K7Q2M', coteTotale: 2.59, premierCoupEnvoi: '2026-12-12T19:00:00Z', retire: false, auteur: 'Carlos',
+      publieLe: '2026-12-11T10:00:00Z', resultat: null, etat: 'a_venir', modifiable: true,
+      selections: [
+        { id: 's1', ordre: 0, rencontre: 'Arsenal – Chelsea', selection: 'Arsenal gagne', selectionEn: 'Arsenal win', cote: 1.85,
+          coupEnvoi: '2026-12-12T19:00:00Z', premium: true, source: 'pronostic', pronosticId: 'p1', matchId: 'm1',
+          resultatPronostic: null, resultatFixe: null, resultat: null, commence: false, statut_match: 'SCHEDULED', score: null },
+        { id: 's2', ordre: 1, rencontre: 'Lens – Lille', selection: 'Plus de 1,5 but', selectionEn: null, cote: 1.4,
+          coupEnvoi: '2026-12-13T15:00:00Z', premium: false, source: 'libre', pronosticId: null, matchId: null,
+          resultatPronostic: null, resultatFixe: null, resultat: null, commence: false, statut_match: null, score: null },
+      ] },
+  }],
+  ['combiné (fiche en cours, à régler)', 'combine_detail', {
+    ...base, page: 'combines', saisie: null, success: 'Sélection « Lens – Lille » réglée.',
+    combine: { id: 'cb2', titre: 'Le combiné du soir', titreEn: null, analyse: null, analyseEn: null,
+      codeCoupon: 'ZZ99', coteTotale: 4.1, premierCoupEnvoi: '2026-12-11T18:00:00Z', retire: false, auteur: 'Carlos',
+      publieLe: '2026-12-11T08:00:00Z', resultat: null, etat: 'en_cours', modifiable: false,
+      selections: [
+        { id: 's3', ordre: 0, rencontre: 'Lens – Lille', selection: 'Plus de 1,5 but', selectionEn: null, cote: 1.4,
+          coupEnvoi: '2026-12-11T18:00:00Z', premium: false, source: 'libre', pronosticId: null, matchId: null,
+          resultatPronostic: null, resultatFixe: 'WIN', resultat: 'WIN', commence: true, statut_match: null, score: null },
+        { id: 's4', ordre: 1, rencontre: 'PSG – Monaco', selection: 'PSG gagne', selectionEn: 'PSG win', cote: 1.6,
+          coupEnvoi: '2026-12-11T20:00:00Z', premium: false, source: 'detachee', pronosticId: null, matchId: 'm4',
+          resultatPronostic: null, resultatFixe: null, resultat: null, commence: true, statut_match: 'LIVE', score: '1-0' },
+        { id: 's5', ordre: 2, rencontre: 'Inter – Milan', selection: 'Inter gagne', selectionEn: 'Inter win', cote: 1.83,
+          coupEnvoi: '2026-12-11T19:45:00Z', premium: false, source: 'pronostic', pronosticId: 'p5', matchId: 'm5',
+          resultatPronostic: 'LOSS', resultatFixe: null, resultat: 'LOSS', commence: true, statut_match: 'FINISHED', score: '0-1' },
+      ] },
+  }],
+  ['combiné (fiche retiré)', 'combine_detail', {
+    ...base, page: 'combines', saisie: { titre: 'X', code_coupon: 'bad code' }, error: 'Code coupon invalide.',
+    combine: { id: 'cb3', titre: 'Combiné retiré', titreEn: null, analyse: null, analyseEn: null,
+      codeCoupon: 'AB12', coteTotale: 3, premierCoupEnvoi: '2026-12-13T18:00:00Z', retire: true, auteur: 'Carlos',
+      publieLe: '2026-12-10T08:00:00Z', resultat: null, etat: 'a_venir', modifiable: true,
+      selections: [] },
+  }],
   ['avant-matchs (liste)', 'resumes', {
     ...base, page: 'resumes', erreur: null,
     filtres: { genre: 'avant_match', filtre: 'dans_le_fil', q: '', page: 1 },

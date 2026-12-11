@@ -55,6 +55,8 @@ export interface BaseMemoire {
   mouvements:    Map<string, any>;
   combines:      Map<string, any>;
   selectionsCombine: Map<string, any>;
+  /** Les sélections des combinés publiés par l'équipe (11 décembre 2026). */
+  selectionsPubliees: Map<string, any>;
   couvertures:   Map<string, any>;
   pronostics:    Map<string, any>;
   matches:       Map<string, any>;
@@ -129,6 +131,7 @@ export function creerBase() {
     mouvements:    new Map(),
     combines:      new Map(),
     selectionsCombine: new Map(),
+    selectionsPubliees: new Map(),
     couvertures:   new Map(),
     pronostics:    new Map(),
     matches:       new Map(),
@@ -360,6 +363,8 @@ export function creerBase() {
       combine:   { cle: 'combineId', vers: base.combines },
       pronostic: { cle: 'pronosticId', vers: base.pronostics, liens: liensMatch },
     }),
+    // Un pronostic modifié détache ses sélections publiées (11 décembre 2026).
+    combinePublieSelection: table(base.selectionsPubliees),
     bankrollCouverture: table(base.couvertures, {
       bankroll: { cle: 'bankrollId', vers: base.bankrolls },
     }, ['pariId', 'combineId']),
