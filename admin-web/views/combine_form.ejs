@@ -1,0 +1,363 @@
+<% const uiText = typeof tAdmin === 'function' ? tAdmin : text => text; %>
+<%- include('layout_top', {page:'combines'}) %>
+
+<style>
+.cf-grid    { display: grid; grid-template-columns: 1fr 360px; gap: 1rem; align-items: start; }
+@media (max-width: 1000px) { .cf-grid { grid-template-columns: 1fr; } }
+.cf-carte   { padding: 1.25rem; margin-bottom: 1rem; }
+.cf-champ   { margin-bottom: 1rem; }
+.cf-champ:last-child { margin-bottom: 0; }
+.cf-champ label { display: block; font-size: var(--fs-xs); font-weight: 700; color: var(--text-m); margin-bottom: .35rem;
+                  text-transform: uppercase; letter-spacing: .04em; }
+.cf-deux    { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+@media (max-width: 640px) { .cf-deux { grid-template-columns: 1fr; } }
+.cf-aide    { font-size: var(--fs-xs); color: var(--text-dim); margin-top: .3rem; line-height: 1.5; }
+.cf-legende { font-size: var(--fs-m); font-weight: 800; margin-bottom: .8rem; }
+.cf-requis  { color: var(--on-danger); }
+.cf-tab     { width: 100%; border-collapse: collapse; font-size: var(--fs-s); }
+.cf-tab th  { text-align: left; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .05em;
+              color: var(--text-m); padding: .5rem .6rem; border-bottom: 1px solid var(--border); }
+.cf-tab td  { padding: .55rem .6rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.cf-tab .cf-cote-saisie { width: 6.5rem; }
+.cf-sous    { display: block; font-size: var(--fs-xs); color: var(--text-dim); margin-top: .15rem; }
+.cf-vide    { padding: 1rem; color: var(--text-dim); font-size: var(--fs-s); }
+.cf-bilan   { display: flex; gap: 1.2rem; flex-wrap: wrap; padding: .8rem 1rem; border-top: 1px solid var(--border);
+              font-size: var(--fs-s); }
+.cf-bilan strong { font-variant-numeric: tabular-nums; }
+.cf-actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.cf-coche   { display: flex; gap: .5rem; align-items: flex-start; font-size: var(--fs-s); line-height: 1.5;
+              text-transform: none; letter-spacing: normal; font-weight: 500; color: var(--text); }
+.cf-coche input { margin-top: .2rem; }
+.cf-sans-marge { padding: 0; overflow: hidden; }
+.cf-tete    { padding: 1.25rem 1.25rem 0; }
+.cf-alerte  { margin-bottom: 1rem; padding: .75rem 1rem; border-radius: var(--radius-s); font-size: var(--fs-s); font-weight: 600;
+              color: var(--on-danger); background: rgba(var(--error-rgb), .1); border: 1px solid rgba(var(--error-rgb), .35); }
+.cf-alerte[hidden] { display: none; }
+</style>
+
+<%
+  const _s = (typeof saisie !== 'undefined' && saisie) ? saisie : null;
+  const _eligibles = (typeof eligibles !== 'undefined' && Array.isArray(eligibles)) ? eligibles : [];
+  const _errListe = typeof erreur !== 'undefined' ? erreur : null;
+  const val = (champ, defaut) => _s && typeof _s[champ] === 'string' ? _s[champ] : defaut;
+  const _date = (iso) => new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const _cote = (v) => Number(v).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const _notifier = _s ? _s.notifier === true : true;
+%>
+
+<header class="workspace-header">
+  <div class="workspace-heading">
+    <p class="workspace-eyebrow">Contenu & publication · combinés</p>
+    <h1><svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg> <%= uiText("Nouveau combiné") %></h1>
+    <p class="workspace-description">
+      Composez d'abord le coupon chez 1xBet, puis reprenez ici ses sélections et son code. Après la publication, les
+      sélections ne changent plus : ce sont celles du coupon.
+    </p>
+  </div>
+  <div class="workspace-actions">
+    <a href="/admin/combines" class="btn btn-outline btn-sm">
+      <svg class="ic" aria-hidden="true"><use href="#ic-arrow-left"/></svg> <%= uiText("Retour aux combinés") %>
+    </a>
+  </div>
+</header>
+
+<% if (typeof error !== 'undefined' && error) { %><div class="alert alert-error"><%= error %></div><% } %>
+<% if (_errListe) { %><div class="alert alert-error">Pronostics PronoWin indisponibles : <%= _errListe %></div><% } %>
+<div class="cf-alerte" id="cb-alerte" role="alert" hidden></div>
+
+<form method="POST" action="/admin/combines/nouveau" id="cb-form" class="cf-grid">
+  <input type="hidden" name="selections" id="cb-selections" value="<%= JSON.stringify(_s ? _s.selections : []) %>">
+
+  <div>
+    <div class="card cr-panel cf-carte">
+      <div class="cf-legende">Le coupon</div>
+      <div class="cf-deux">
+        <div class="cf-champ">
+          <label for="cb-titre"><%= uiText("Titre") %> <span class="cf-requis" aria-hidden="true">*</span></label>
+          <input class="input" type="text" id="cb-titre" name="titre" maxlength="80" required
+                 value="<%= val('titre', 'Combiné du jour') %>">
+        </div>
+        <div class="cf-champ">
+          <label for="cb-code"><%= uiText("Code coupon 1xBet") %> <span class="cf-requis" aria-hidden="true">*</span></label>
+          <input class="input" type="text" id="cb-code" name="code_coupon" maxlength="40" required
+                 pattern="[A-Za-z0-9\-]{3,40}" autocomplete="off" spellcheck="false"
+                 value="<%= val('code_coupon', '') %>">
+          <div class="cf-aide">Tel que 1xBet l'affiche après « Enregistrer le coupon ». Visible des seuls abonnés Premium.</div>
+        </div>
+      </div>
+      <div class="cf-champ">
+        <label for="cb-analyse"><%= uiText("Analyse") %></label>
+        <textarea class="input" id="cb-analyse" name="analyse" rows="3" maxlength="1000"><%= val('analyse', '') %></textarea>
+        <div class="cf-aide">Facultative : pourquoi ces sélections vont ensemble. Visible par tous.</div>
+      </div>
+      <div class="cf-deux" lang="en">
+        <div class="cf-champ">
+          <label for="cb-titre-en">Title (English)</label>
+          <input class="input" type="text" id="cb-titre-en" name="titre_en" maxlength="80"
+                 value="<%= val('titre_en', '') %>">
+        </div>
+        <div class="cf-champ">
+          <label for="cb-analyse-en">Analysis (English)</label>
+          <textarea class="input" id="cb-analyse-en" name="analyse_en" rows="3" maxlength="1000"><%= val('analyse_en', '') %></textarea>
+        </div>
+      </div>
+      <div class="cf-aide">Sans traduction, l'application en anglais reprend le texte français.</div>
+    </div>
+
+    <div class="card cr-panel cf-carte cf-sans-marge">
+      <div class="cf-tete"><div class="cf-legende">Les sélections <span class="cf-sous">de 2 à 10, dans l'ordre du coupon</span></div></div>
+      <div class="table-wrap">
+        <table class="cf-tab">
+          <thead>
+            <tr>
+              <th scope="col">#</th>
+              <th scope="col"><%= uiText("Match") %></th>
+              <th scope="col"><%= uiText("Sélection") %></th>
+              <th scope="col"><%= uiText("Cote") %></th>
+              <th scope="col"><%= uiText("Action") %></th>
+            </tr>
+          </thead>
+          <tbody id="cb-lignes"></tbody>
+        </table>
+      </div>
+      <div class="cf-vide" id="cb-vide">Aucune sélection : ajoutez-en depuis les cadres de droite.</div>
+      <div class="cf-bilan">
+        <span><%= uiText("Cote totale") %> : <strong id="cb-total">—</strong></span>
+        <span><%= uiText("Premier match") %> : <strong id="cb-premier">—</strong></span>
+      </div>
+    </div>
+
+    <div class="card cr-panel cf-carte">
+      <label class="cf-coche" for="cb-notifier">
+        <input type="checkbox" id="cb-notifier" name="notifier" value="1" <%= _notifier ? 'checked' : '' %>>
+        <span>Annoncer le combiné par notification à tous les utilisateurs qui reçoivent les alertes de matchs. Le
+          message donne le titre et le nombre de sélections, jamais les sélections.</span>
+      </label>
+    </div>
+
+    <div class="cf-actions">
+      <button type="submit" class="btn btn-primary">
+        <svg class="ic" aria-hidden="true"><use href="#ic-send"/></svg> <%= uiText("Publier le combiné") %>
+      </button>
+      <a href="/admin/combines" class="btn btn-outline"><%= uiText("Annuler") %></a>
+    </div>
+  </div>
+
+  <aside>
+    <div class="card cr-panel cf-carte">
+      <div class="cf-legende">Un pronostic PronoWin</div>
+      <div class="cf-champ">
+        <label for="cb-prono"><%= uiText("Pronostic publié") %></label>
+        <select class="input" id="cb-prono">
+          <option value=""><%= _eligibles.length ? 'Choisir un pronostic…' : 'Aucun pronostic à venir dans les 7 jours' %></option>
+          <% _eligibles.forEach(p => { %>
+          <option value="<%= p.id %>" data-match="<%= p.matchId %>" data-rencontre="<%= p.rencontre %>" data-selection="<%= p.selection %>"
+                  data-cote="<%= p.cote %>" data-coup="<%= new Date(p.coupEnvoi).toISOString() %>" data-premium="<%= p.premium ? '1' : '0' %>">
+            <%= _date(p.coupEnvoi) %> · <%= p.rencontre %> · <%= p.selection %> · <%= _cote(p.cote) %><%= p.premium ? ' · VIP' : '' %>
+          </option>
+          <% }) %>
+        </select>
+        <div class="cf-aide">Réglée avec le pronostic. Une sélection VIP reste cachée aux gratuits dans l'application.</div>
+      </div>
+      <div class="cf-champ">
+        <label for="cb-prono-cote"><%= uiText("Cote du coupon") %></label>
+        <input class="input" type="text" inputmode="decimal" id="cb-prono-cote" maxlength="8" placeholder="celle du pronostic">
+        <div class="cf-aide">À remplir si la cote de 1xBet a bougé depuis la publication du pronostic.</div>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" id="cb-ajouter-prono">
+        <svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg> <%= uiText("Ajouter ce pronostic") %>
+      </button>
+    </div>
+
+    <div class="card cr-panel cf-carte">
+      <div class="cf-legende">Une sélection libre</div>
+      <div class="cf-champ">
+        <label for="cb-libre-match"><%= uiText("Match") %></label>
+        <input class="input" type="text" id="cb-libre-match" maxlength="80" placeholder="Lens – Lille">
+      </div>
+      <div class="cf-champ">
+        <label for="cb-libre-selection"><%= uiText("Sélection") %></label>
+        <input class="input" type="text" id="cb-libre-selection" maxlength="80" placeholder="Plus de 1,5 but">
+      </div>
+      <div class="cf-champ" lang="en">
+        <label for="cb-libre-selection-en">Selection (English)</label>
+        <input class="input" type="text" id="cb-libre-selection-en" maxlength="80" placeholder="Over 1.5 goals">
+      </div>
+      <div class="cf-deux">
+        <div class="cf-champ">
+          <label for="cb-libre-cote"><%= uiText("Cote") %></label>
+          <input class="input" type="text" inputmode="decimal" id="cb-libre-cote" maxlength="8" placeholder="1,40">
+        </div>
+        <div class="cf-champ">
+          <label for="cb-libre-date"><%= uiText("Coup d'envoi") %></label>
+          <input class="input" type="datetime-local" id="cb-libre-date">
+        </div>
+      </div>
+      <div class="cf-aide">Réglée à la main depuis la fiche du combiné, une fois le match commencé.</div>
+      <button type="button" class="btn btn-outline btn-sm" id="cb-ajouter-libre">
+        <svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg> <%= uiText("Ajouter la sélection libre") %>
+      </button>
+    </div>
+  </aside>
+</form>
+
+<script>
+(function () {
+  var MIN = 2, MAX = 10;
+  var form = document.getElementById('cb-form');
+  var champ = document.getElementById('cb-selections');
+  var corps = document.getElementById('cb-lignes');
+  var vide = document.getElementById('cb-vide');
+  var alerte = document.getElementById('cb-alerte');
+  var choix = document.getElementById('cb-prono');
+  var lignes = [];
+
+  function cote(v) {
+    var n = parseFloat(String(v == null ? '' : v).replace(',', '.'));
+    return isFinite(n) && n >= 1.01 && n <= 1000 ? Math.round(n * 1000) / 1000 : null;
+  }
+  function format(n) { return n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function quand(iso) {
+    return new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  }
+  function dire(message) {
+    alerte.textContent = message;
+    alerte.hidden = !message;
+    if (message) alerte.scrollIntoView({ block: 'nearest' });
+  }
+  function option(id) {
+    for (var i = 0; i < choix.options.length; i++) if (choix.options[i].value === id) return choix.options[i];
+    return null;
+  }
+
+  // Ce qui part au serveur : la forme de publierCombine.
+  function versServeur() {
+    return lignes.map(function (l) {
+      return l.pronostic_id
+        ? { pronostic_id: l.pronostic_id, cote: l.cote }
+        : { libre: { rencontre: l.rencontre, selection: l.selection, selection_en: l.selection_en || '', cote: l.cote, coup_envoi: l.coup_envoi } };
+    });
+  }
+
+  function cellule(ligne, texte, sous) {
+    var td = document.createElement('td');
+    var fort = document.createElement('div');
+    fort.textContent = texte;
+    td.appendChild(fort);
+    if (sous) {
+      var s = document.createElement('span');
+      s.className = 'cf-sous';
+      s.textContent = sous;
+      td.appendChild(s);
+    }
+    ligne.appendChild(td);
+  }
+
+  function dessiner() {
+    while (corps.firstChild) corps.removeChild(corps.firstChild);
+    lignes.forEach(function (l, i) {
+      var tr = document.createElement('tr');
+      cellule(tr, String(i + 1));
+      cellule(tr, l.rencontre, quand(l.coup_envoi));
+      cellule(tr, l.selection, l.pronostic_id ? (l.premium ? 'Pronostic PronoWin · VIP' : 'Pronostic PronoWin') : 'Sélection libre');
+      var tdCote = document.createElement('td');
+      var saisie = document.createElement('input');
+      saisie.className = 'input cf-cote-saisie';
+      saisie.type = 'text';
+      saisie.inputMode = 'decimal';
+      saisie.value = format(l.cote);
+      saisie.setAttribute('aria-label', 'Cote de la sélection ' + (i + 1));
+      saisie.addEventListener('change', function () {
+        var n = cote(saisie.value);
+        if (n == null) { saisie.value = format(l.cote); dire('Cote invalide : entre 1,01 et 1 000.'); return; }
+        l.cote = n; dire(''); dessiner();
+      });
+      tdCote.appendChild(saisie);
+      tr.appendChild(tdCote);
+      var tdAction = document.createElement('td');
+      var retirer = document.createElement('button');
+      retirer.type = 'button';
+      retirer.className = 'btn btn-outline btn-xs';
+      retirer.textContent = 'Retirer';
+      retirer.setAttribute('aria-label', 'Retirer la sélection ' + (i + 1));
+      retirer.addEventListener('click', function () { lignes.splice(i, 1); dessiner(); });
+      tdAction.appendChild(retirer);
+      tr.appendChild(tdAction);
+      corps.appendChild(tr);
+    });
+    vide.hidden = lignes.length > 0;
+    var total = lignes.reduce(function (p, l) { return p * l.cote; }, 1);
+    document.getElementById('cb-total').textContent = lignes.length ? format(Math.round(total * 1000) / 1000) : '—';
+    var premier = lignes.reduce(function (m, l) { return !m || l.coup_envoi < m ? l.coup_envoi : m; }, null);
+    document.getElementById('cb-premier').textContent = premier ? quand(premier) : '—';
+    champ.value = JSON.stringify(versServeur());
+  }
+
+  function ajouter(l) {
+    if (lignes.length >= MAX) { dire('Un combiné compte au plus ' + MAX + ' sélections.'); return false; }
+    if (l.match && lignes.some(function (x) { return x.match === l.match; })) {
+      dire('Deux sélections du même match ne se combinent pas : leurs issues sont liées.'); return false;
+    }
+    lignes.push(l); dire(''); dessiner(); return true;
+  }
+
+  document.getElementById('cb-ajouter-prono').addEventListener('click', function () {
+    var o = choix.options[choix.selectedIndex];
+    if (!o || !o.value) { dire('Choisissez un pronostic.'); return; }
+    var saisie = document.getElementById('cb-prono-cote');
+    var c = saisie.value.trim() ? cote(saisie.value) : cote(o.getAttribute('data-cote'));
+    if (c == null) { dire('Cote invalide : entre 1,01 et 1 000.'); return; }
+    if (ajouter({ pronostic_id: o.value, match: o.getAttribute('data-match'), rencontre: o.getAttribute('data-rencontre'),
+                  selection: o.getAttribute('data-selection'), cote: c, coup_envoi: o.getAttribute('data-coup'),
+                  premium: o.getAttribute('data-premium') === '1' })) {
+      choix.selectedIndex = 0; saisie.value = '';
+    }
+  });
+
+  document.getElementById('cb-ajouter-libre').addEventListener('click', function () {
+    var rencontre = document.getElementById('cb-libre-match').value.trim();
+    var selection = document.getElementById('cb-libre-selection').value.trim();
+    var selectionEn = document.getElementById('cb-libre-selection-en').value.trim();
+    var c = cote(document.getElementById('cb-libre-cote').value);
+    var date = document.getElementById('cb-libre-date').value;
+    if (rencontre.length < 3) { dire('Indiquez le match de la sélection libre.'); return; }
+    if (selection.length < 2) { dire('Indiquez la sélection libre.'); return; }
+    if (c == null) { dire('Cote invalide : entre 1,01 et 1 000.'); return; }
+    var coup = date ? new Date(date) : null;
+    if (!coup || isNaN(coup.getTime())) { dire('Indiquez la date et l’heure du match.'); return; }
+    if (coup.getTime() <= Date.now()) { dire('Ce match a déjà commencé.'); return; }
+    if (ajouter({ rencontre: rencontre, selection: selection, selection_en: selectionEn, cote: c, coup_envoi: coup.toISOString() })) {
+      ['cb-libre-match', 'cb-libre-selection', 'cb-libre-selection-en', 'cb-libre-cote', 'cb-libre-date']
+        .forEach(function (id) { document.getElementById(id).value = ''; });
+    }
+  });
+
+  form.addEventListener('submit', function (e) {
+    if (lignes.length < MIN || lignes.length > MAX) {
+      e.preventDefault();
+      dire('Un combiné compte de ' + MIN + ' à ' + MAX + ' sélections.');
+      return;
+    }
+    champ.value = JSON.stringify(versServeur());
+  });
+
+  // Après un refus du serveur : le coupon revient tel qu'il était composé.
+  var reprise = [];
+  try { reprise = JSON.parse(champ.value || '[]'); } catch (e) { reprise = []; }
+  (Array.isArray(reprise) ? reprise : []).forEach(function (r) {
+    if (r && r.pronostic_id) {
+      var o = option(r.pronostic_id);
+      if (!o) return;
+      lignes.push({ pronostic_id: r.pronostic_id, match: o.getAttribute('data-match'), rencontre: o.getAttribute('data-rencontre'),
+                    selection: o.getAttribute('data-selection'), cote: cote(r.cote) || cote(o.getAttribute('data-cote')),
+                    coup_envoi: o.getAttribute('data-coup'), premium: o.getAttribute('data-premium') === '1' });
+    } else if (r && r.libre && cote(r.libre.cote) && r.libre.coup_envoi) {
+      lignes.push({ rencontre: String(r.libre.rencontre || ''), selection: String(r.libre.selection || ''),
+                    selection_en: String(r.libre.selection_en || ''), cote: cote(r.libre.cote), coup_envoi: String(r.libre.coup_envoi) });
+    }
+  });
+  dessiner();
+})();
+</script>
+
+<%- include('layout_bottom') %>

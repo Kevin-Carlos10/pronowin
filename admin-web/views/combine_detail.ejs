@@ -1,0 +1,205 @@
+<% const uiText = typeof tAdmin === 'function' ? tAdmin : text => text; %>
+<%- include('layout_top', {page:'combines'}) %>
+
+<style>
+.cd-grid    { display: grid; grid-template-columns: 1fr 340px; gap: 1rem; align-items: start; }
+@media (max-width: 1000px) { .cd-grid { grid-template-columns: 1fr; } }
+.cd-carte   { padding: 1.25rem; margin-bottom: 1rem; }
+.cd-sans-marge { padding: 0; overflow: hidden; }
+.cd-tete    { padding: 1.25rem 1.25rem .4rem; }
+.cd-legende { font-size: var(--fs-m); font-weight: 800; margin-bottom: .8rem; }
+.cd-champ   { margin-bottom: 1rem; }
+.cd-champ label { display: block; font-size: var(--fs-xs); font-weight: 700; color: var(--text-m); margin-bottom: .35rem;
+                  text-transform: uppercase; letter-spacing: .04em; }
+.cd-deux    { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+@media (max-width: 640px) { .cd-deux { grid-template-columns: 1fr; } }
+.cd-aide    { font-size: var(--fs-xs); color: var(--text-dim); margin-top: .3rem; line-height: 1.5; }
+.cd-requis  { color: var(--on-danger); }
+.cd-ligne   { display: flex; justify-content: space-between; gap: .8rem; padding: .5rem 0;
+              border-bottom: 1px solid var(--border); font-size: var(--fs-s); }
+.cd-ligne:last-of-type { border-bottom: 0; }
+.cd-ligne .k { color: var(--text-dim); font-size: var(--fs-xs); }
+.cd-ligne .v { font-weight: 700; text-align: right; }
+.cd-code    { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 800; letter-spacing: .06em; }
+.cd-tab     { width: 100%; border-collapse: collapse; font-size: var(--fs-s); }
+.cd-tab th  { text-align: left; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .05em;
+              color: var(--text-m); padding: .5rem .6rem; border-bottom: 1px solid var(--border); }
+.cd-tab td  { padding: .6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+.cd-tab tr:last-child td { border-bottom: 0; }
+.cd-sous    { display: block; font-size: var(--fs-xs); color: var(--text-dim); margin-top: .15rem; line-height: 1.45; }
+.cd-cote    { font-variant-numeric: tabular-nums; font-weight: 800; }
+.cd-regler  { display: flex; gap: .3rem; flex-wrap: wrap; }
+.cd-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+.cd-texte   { white-space: pre-line; line-height: 1.55; font-size: var(--fs-s); }
+</style>
+
+<%
+  const c = combine;
+  const _s = (typeof saisie !== 'undefined' && saisie) ? saisie : null;
+  const val = (champ, defaut) => _s && typeof _s[champ] === 'string' ? _s[champ] : (defaut ?? '');
+  const _ecrit = hasPerm('pronostics', 'write');
+  const _date = (iso) => iso
+    ? new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+    : '—';
+  const _cote = (v) => Number(v).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const _ETATS = {
+    a_venir:   ['badge-info',   'à venir'],
+    en_cours:  ['badge-purple', 'en cours'],
+    gagne:     ['badge-ok',     'gagné'],
+    perdu:     ['badge-error',  'perdu'],
+    rembourse: ['badge-warn',   'remboursé'],
+  };
+  const _RES = { WIN: ['badge-ok', 'gagnée'], LOSS: ['badge-error', 'perdue'], PUSH: ['badge-warn', 'remboursée'] };
+  const _SOURCES = {
+    pronostic: 'Pronostic PronoWin — réglée avec lui',
+    detachee:  'Pronostic modifié ou retiré après la publication — à régler à la main',
+    libre:     'Sélection libre — à régler à la main',
+  };
+  const _etat = _ETATS[c.etat] ?? _ETATS.a_venir;
+%>
+
+<header class="workspace-header">
+  <div class="workspace-heading">
+    <p class="workspace-eyebrow">Contenu & publication · combiné</p>
+    <h1><svg class="ic" aria-hidden="true"><use href="#ic-clipboard"/></svg> <%= c.titre %></h1>
+    <p class="workspace-description">
+      <span class="badge <%= _etat[0] %>"><%= _etat[1] %></span>
+      <% if (c.retire) { %><span class="badge badge-warn">retiré de l'application</span><% } %>
+      <%= c.selections.length %> sélections · cote <%= _cote(c.coteTotale) %> · premier match <%= _date(c.premierCoupEnvoi) %>
+    </p>
+  </div>
+  <div class="workspace-actions">
+    <a href="/admin/combines" class="btn btn-outline btn-sm">
+      <svg class="ic" aria-hidden="true"><use href="#ic-arrow-left"/></svg> <%= uiText("Retour aux combinés") %>
+    </a>
+  </div>
+</header>
+
+<% if (typeof success !== 'undefined' && success) { %><div class="alert alert-success"><%= success %></div><% } %>
+<% if (typeof error   !== 'undefined' && error  ) { %><div class="alert alert-error"><%= error %></div><% } %>
+
+<div class="cd-grid">
+  <div>
+    <div class="card cr-panel cd-carte cd-sans-marge">
+      <div class="cd-tete"><div class="cd-legende">Les sélections du coupon</div></div>
+      <div class="table-wrap">
+      <table class="cd-tab">
+        <thead>
+          <tr>
+            <th scope="col"><%= uiText("Match") %></th>
+            <th scope="col"><%= uiText("Sélection") %></th>
+            <th scope="col"><%= uiText("Cote") %></th>
+            <th scope="col"><%= uiText("Résultat") %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% c.selections.forEach(s => { const r = s.resultat ? _RES[s.resultat] : null; %>
+          <tr>
+            <td><div>
+              <strong><%= s.rencontre %></strong>
+              <span class="cd-sous"><%= _date(s.coupEnvoi) %><%= s.score ? ' · ' + s.score : '' %></span>
+            </div></td>
+            <td><div>
+              <%= s.selection %><% if (s.premium) { %> <span class="badge badge-purple">VIP</span><% } %>
+              <span class="cd-sous"><%= _SOURCES[s.source] %></span>
+            </div></td>
+            <td><span class="cd-cote"><%= _cote(s.cote) %></span></td>
+            <td><div>
+              <% if (r) { %><span class="badge <%= r[0] %>"><%= r[1] %></span><% } else { %><span class="cd-sous">en attente</span><% } %>
+              <% if (s.resultatFixe && s.source === 'pronostic') { %><span class="cd-sous">fixé à la main</span><% } %>
+              <% if (_ecrit && s.commence && (s.source !== 'pronostic' || s.resultatFixe)) { %>
+              <div class="cd-regler">
+                <% [['WIN', 'Gagnée'], ['LOSS', 'Perdue'], ['PUSH', 'Remboursée']].forEach(([v, l]) => { %>
+                <form method="POST" action="/admin/combines/<%= encodeURIComponent(c.id) %>/selections/<%= encodeURIComponent(s.id) %>/resultat">
+                  <input type="hidden" name="resultat" value="<%= v %>">
+                  <button type="submit" class="btn btn-xs <%= s.resultatFixe === v ? 'btn-primary' : 'btn-outline' %>"
+                          aria-label="<%= l %> : <%= s.rencontre %>"><%= l %></button>
+                </form>
+                <% }) %>
+                <% if (s.resultatFixe) { %>
+                <form method="POST" action="/admin/combines/<%= encodeURIComponent(c.id) %>/selections/<%= encodeURIComponent(s.id) %>/resultat">
+                  <input type="hidden" name="resultat" value="">
+                  <button type="submit" class="btn btn-xs btn-outline" aria-label="Effacer le résultat : <%= s.rencontre %>">Effacer</button>
+                </form>
+                <% } %>
+              </div>
+              <% } else if (_ecrit && s.commence && s.source === 'pronostic') { %>
+              <span class="cd-sous">Pour corriger, réglez le pronostic lui-même.</span>
+              <% } %>
+            </div></td>
+          </tr>
+          <% }) %>
+        </tbody>
+      </table>
+      </div>
+    </div>
+
+    <% if (_ecrit && c.modifiable) { %>
+    <form method="POST" action="/admin/combines/<%= encodeURIComponent(c.id) %>" class="card cr-panel cd-carte" id="cd-form">
+      <div class="cd-legende">Corriger le texte ou le code</div>
+      <div class="cd-deux">
+        <div class="cd-champ">
+          <label for="cd-titre"><%= uiText("Titre") %> <span class="cd-requis" aria-hidden="true">*</span></label>
+          <input class="input" type="text" id="cd-titre" name="titre" maxlength="80" required value="<%= val('titre', c.titre) %>">
+        </div>
+        <div class="cd-champ">
+          <label for="cd-code"><%= uiText("Code coupon 1xBet") %> <span class="cd-requis" aria-hidden="true">*</span></label>
+          <input class="input" type="text" id="cd-code" name="code_coupon" maxlength="40" required pattern="[A-Za-z0-9\-]{3,40}"
+                 autocomplete="off" spellcheck="false" value="<%= val('code_coupon', c.codeCoupon) %>">
+        </div>
+      </div>
+      <div class="cd-champ">
+        <label for="cd-analyse"><%= uiText("Analyse") %></label>
+        <textarea class="input" id="cd-analyse" name="analyse" rows="3" maxlength="1000"><%= val('analyse', c.analyse) %></textarea>
+      </div>
+      <div class="cd-deux" lang="en">
+        <div class="cd-champ">
+          <label for="cd-titre-en">Title (English)</label>
+          <input class="input" type="text" id="cd-titre-en" name="titre_en" maxlength="80" value="<%= val('titre_en', c.titreEn) %>">
+        </div>
+        <div class="cd-champ">
+          <label for="cd-analyse-en">Analysis (English)</label>
+          <textarea class="input" id="cd-analyse-en" name="analyse_en" rows="3" maxlength="1000"><%= val('analyse_en', c.analyseEn) %></textarea>
+        </div>
+      </div>
+      <div class="cd-actions">
+        <button type="submit" class="btn btn-primary btn-sm">
+          <svg class="ic" aria-hidden="true"><use href="#ic-save"/></svg> <%= uiText("Enregistrer") %>
+        </button>
+      </div>
+      <p class="cd-aide">Les sélections ne se modifient pas : pour un autre coupon, retirez celui-ci et publiez-en un nouveau.</p>
+    </form>
+    <% } %>
+  </div>
+
+  <aside>
+    <div class="card cr-panel cd-carte">
+      <div class="cd-legende">Le coupon</div>
+      <div class="cd-ligne"><span class="k">Code 1xBet</span><span class="v cd-code"><%= c.codeCoupon %></span></div>
+      <div class="cd-ligne"><span class="k">Cote totale</span><span class="v"><%= _cote(c.coteTotale) %></span></div>
+      <div class="cd-ligne"><span class="k">Premier match</span><span class="v"><%= _date(c.premierCoupEnvoi) %></span></div>
+      <div class="cd-ligne"><span class="k">Publié</span><span class="v"><%= c.auteur %>, <%= _date(c.publieLe) %></span></div>
+      <% if (c.analyse) { %>
+      <div class="cd-ligne"><span class="k">Analyse</span></div>
+      <p class="cd-texte"><%= c.analyse %></p>
+      <% } %>
+      <p class="cd-aide">Le code n'est montré qu'aux abonnés Premium ; les autres voient les sélections et la cote.</p>
+    </div>
+
+    <% if (_ecrit && (c.modifiable || c.retire)) { %>
+    <div class="card cr-panel cd-carte">
+      <div class="cd-legende">Dans l'application</div>
+      <form method="POST" action="/admin/combines/<%= encodeURIComponent(c.id) %>/retirer">
+        <input type="hidden" name="retire" value="<%= c.retire ? '0' : '1' %>">
+        <button type="submit" class="btn btn-outline btn-sm">
+          <svg class="ic" aria-hidden="true"><use href="<%= c.retire ? '#ic-eye' : '#ic-eye-off' %>"/></svg>
+          <%= c.retire ? 'Remettre dans l’application' : 'Retirer de l’application' %>
+        </button>
+      </form>
+      <p class="cd-aide">Un combiné se retire jusqu'au premier coup d'envoi, jamais après : un combiné perdu reste dans l'historique.</p>
+    </div>
+    <% } %>
+  </aside>
+</div>
+
+<%- include('layout_bottom') %>
