@@ -33,6 +33,21 @@
 .cf-alerte  { margin-bottom: 1rem; padding: .75rem 1rem; border-radius: var(--radius-s); font-size: var(--fs-s); font-weight: 600;
               color: var(--on-danger); background: rgba(var(--error-rgb), .1); border: 1px solid rgba(var(--error-rgb), .35); }
 .cf-alerte[hidden] { display: none; }
+.cf-filtres { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; margin-bottom: .7rem; }
+.cf-filtres .input { flex: 1 1 14rem; }
+.cf-puces   { display: flex; gap: .3rem; flex-wrap: wrap; }
+.cf-pronos  { list-style: none; margin: 0; padding: 0; max-height: 440px; overflow: auto;
+              border: 1px solid var(--border); border-radius: var(--radius-s); }
+.cf-prono   { display: grid; grid-template-columns: 8rem 1fr auto auto; gap: .7rem; align-items: center;
+              padding: .55rem .7rem; border-bottom: 1px solid var(--border); font-size: var(--fs-s); }
+.cf-prono:last-child { border-bottom: 0; }
+.cf-prono[hidden] { display: none; }
+.cf-prono.cf-ajoute { opacity: .55; }
+.cf-prono-cote { display: flex; gap: .35rem; align-items: center; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 640px) {
+  .cf-prono { grid-template-columns: 1fr auto; }
+  .cf-prono-quand { grid-column: 1 / -1; }
+}
 </style>
 
 <%
@@ -47,6 +62,7 @@
   const _date = (iso) => new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
   const _cote = (v) => Number(v).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const _notifier = _s ? _s.notifier === true : true;
+  const _nbVip = _eligibles.filter(p => p.premium).length;
 %>
 
 <header class="workspace-header">
@@ -114,6 +130,37 @@
       <div class="cf-aide">Sans traduction, l'application en anglais reprend le texte français.</div>
     </div>
 
+    <div class="card cr-panel cf-carte" id="cb-pronos">
+      <div class="cf-legende">Les pronostics publiés <span class="cf-sous">à venir, gratuits et VIP · chacun se règle avec son pronostic</span></div>
+      <% if (_eligibles.length === 0) { %>
+      <div class="cf-vide">Aucun pronostic publié à venir. Publiez-en depuis « Pronostics », ou ajoutez une sélection libre.</div>
+      <% } else { %>
+      <div class="cf-filtres">
+        <input class="input" type="search" id="cb-recherche" autocomplete="off" maxlength="60"
+               placeholder="Équipe, compétition, sélection…" aria-label="Rechercher un pronostic publié">
+        <div class="cf-puces" role="group" aria-label="Filtrer les pronostics">
+          <button type="button" class="btn btn-xs btn-primary cb-filtre" data-filtre="tous" aria-pressed="true">Tous (<%= _eligibles.length %>)</button>
+          <button type="button" class="btn btn-xs btn-outline cb-filtre" data-filtre="gratuits" aria-pressed="false">Gratuits (<%= _eligibles.length - _nbVip %>)</button>
+          <button type="button" class="btn btn-xs btn-outline cb-filtre" data-filtre="vip" aria-pressed="false">VIP (<%= _nbVip %>)</button>
+        </div>
+      </div>
+      <ul class="cf-pronos" id="cb-liste-pronos">
+        <% _eligibles.forEach(p => { %>
+        <li class="cf-prono" data-id="<%= p.id %>" data-match="<%= p.matchId %>" data-rencontre="<%= p.rencontre %>"
+            data-selection="<%= p.selection %>" data-cote="<%= p.cote %>" data-coup="<%= new Date(p.coupEnvoi).toISOString() %>"
+            data-premium="<%= p.premium ? '1' : '0' %>" data-texte="<%= [p.rencontre, p.ligue, p.selection].join(' ').toLowerCase() %>">
+          <div class="cf-prono-quand"><%= _date(p.coupEnvoi) %><span class="cf-sous"><%= p.ligue %></span></div>
+          <div><strong><%= p.rencontre %></strong><span class="cf-sous"><%= p.selection %></span></div>
+          <div class="cf-prono-cote"><%= _cote(p.cote) %><% if (p.premium) { %> <span class="badge badge-purple">VIP</span><% } %></div>
+          <button type="button" class="btn btn-outline btn-xs cb-ajouter" aria-label="Ajouter : <%= p.rencontre %>, <%= p.selection %>">Ajouter</button>
+        </li>
+        <% }) %>
+      </ul>
+      <div class="cf-vide" id="cb-pronos-vide" hidden>Aucun pronostic ne correspond.</div>
+      <div class="cf-aide">La cote du coupon se corrige dans le tableau des sélections si celle de 1xBet a bougé. Une sélection VIP reste cachée aux gratuits dans l'application.</div>
+      <% } %>
+    </div>
+
     <div class="card cr-panel cf-carte cf-sans-marge">
       <div class="cf-tete"><div class="cf-legende">Les sélections <span class="cf-sous">de <%= _m ? 1 : 2 %> à 10, dans l'ordre du coupon</span></div></div>
       <div class="table-wrap">
@@ -130,7 +177,7 @@
           <tbody id="cb-lignes"></tbody>
         </table>
       </div>
-      <div class="cf-vide" id="cb-vide">Aucune sélection : ajoutez-en depuis les cadres de droite.</div>
+      <div class="cf-vide" id="cb-vide">Aucune sélection : ajoutez un pronostic publié ci-dessus, ou une sélection libre.</div>
       <div class="cf-bilan">
         <span><%= uiText("Cote totale") %> : <strong id="cb-total">—</strong></span>
         <span><%= uiText("Premier match") %> : <strong id="cb-premier">—</strong></span>
@@ -154,31 +201,6 @@
   </div>
 
   <aside>
-    <div class="card cr-panel cf-carte">
-      <div class="cf-legende">Un pronostic PronoWin</div>
-      <div class="cf-champ">
-        <label for="cb-prono"><%= uiText("Pronostic publié") %></label>
-        <select class="input" id="cb-prono">
-          <option value=""><%= _eligibles.length ? 'Choisir un pronostic…' : 'Aucun pronostic à venir dans les 7 jours' %></option>
-          <% _eligibles.forEach(p => { %>
-          <option value="<%= p.id %>" data-match="<%= p.matchId %>" data-rencontre="<%= p.rencontre %>" data-selection="<%= p.selection %>"
-                  data-cote="<%= p.cote %>" data-coup="<%= new Date(p.coupEnvoi).toISOString() %>" data-premium="<%= p.premium ? '1' : '0' %>">
-            <%= _date(p.coupEnvoi) %> · <%= p.rencontre %> · <%= p.selection %> · <%= _cote(p.cote) %><%= p.premium ? ' · VIP' : '' %>
-          </option>
-          <% }) %>
-        </select>
-        <div class="cf-aide">Réglée avec le pronostic. Une sélection VIP reste cachée aux gratuits dans l'application.</div>
-      </div>
-      <div class="cf-champ">
-        <label for="cb-prono-cote"><%= uiText("Cote du coupon") %></label>
-        <input class="input" type="text" inputmode="decimal" id="cb-prono-cote" maxlength="8" placeholder="celle du pronostic">
-        <div class="cf-aide">À remplir si la cote de 1xBet a bougé depuis la publication du pronostic.</div>
-      </div>
-      <button type="button" class="btn btn-outline btn-sm" id="cb-ajouter-prono">
-        <svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg> <%= uiText("Ajouter ce pronostic") %>
-      </button>
-    </div>
-
     <div class="card cr-panel cf-carte">
       <div class="cf-legende">Une sélection libre</div>
       <div class="cf-champ">
@@ -219,8 +241,9 @@
   var corps = document.getElementById('cb-lignes');
   var vide = document.getElementById('cb-vide');
   var alerte = document.getElementById('cb-alerte');
-  var choix = document.getElementById('cb-prono');
+  var liste = document.getElementById('cb-liste-pronos');
   var lignes = [];
+  var filtre = 'tous';
 
   function cote(v) {
     var n = parseFloat(String(v == null ? '' : v).replace(',', '.'));
@@ -235,9 +258,37 @@
     alerte.hidden = !message;
     if (message) alerte.scrollIntoView({ block: 'nearest' });
   }
-  function option(id) {
-    for (var i = 0; i < choix.options.length; i++) if (choix.options[i].value === id) return choix.options[i];
-    return null;
+  function pronos() { return liste ? Array.prototype.slice.call(liste.querySelectorAll('.cf-prono')) : []; }
+  function prono(id) {
+    return pronos().filter(function (li) { return li.getAttribute('data-id') === id; })[0] || null;
+  }
+  function depuisProno(li, c) {
+    return { pronostic_id: li.getAttribute('data-id'), match: li.getAttribute('data-match'), rencontre: li.getAttribute('data-rencontre'),
+             selection: li.getAttribute('data-selection'), cote: c, coup_envoi: li.getAttribute('data-coup'),
+             premium: li.getAttribute('data-premium') === '1' };
+  }
+
+  // La liste des pronostics publiés : recherche, filtre, et ce qui est déjà dans le coupon.
+  function filtrer() {
+    var q = (document.getElementById('cb-recherche') || { value: '' }).value.trim().toLowerCase();
+    var visibles = 0;
+    pronos().forEach(function (li) {
+      var vip = li.getAttribute('data-premium') === '1';
+      var ok = (filtre === 'tous' || (filtre === 'vip') === vip) && (!q || li.getAttribute('data-texte').indexOf(q) >= 0);
+      li.hidden = !ok;
+      if (ok) visibles++;
+    });
+    var aucun = document.getElementById('cb-pronos-vide');
+    if (aucun) aucun.hidden = visibles > 0 || pronos().length === 0;
+  }
+  function marquer() {
+    pronos().forEach(function (li) {
+      var dedans = lignes.some(function (l) { return l.pronostic_id === li.getAttribute('data-id'); });
+      li.classList.toggle('cf-ajoute', dedans);
+      var b = li.querySelector('.cb-ajouter');
+      b.disabled = dedans;
+      b.textContent = dedans ? 'Ajouté' : 'Ajouter';
+    });
   }
 
   // Ce qui part au serveur : la forme de publierCombine.
@@ -301,6 +352,7 @@
     var premier = lignes.reduce(function (m, l) { return !m || l.coup_envoi < m ? l.coup_envoi : m; }, null);
     document.getElementById('cb-premier').textContent = premier ? quand(premier) : '—';
     champ.value = JSON.stringify(versServeur());
+    marquer();
   }
 
   function ajouter(l) {
@@ -311,18 +363,29 @@
     lignes.push(l); dire(''); dessiner(); return true;
   }
 
-  document.getElementById('cb-ajouter-prono').addEventListener('click', function () {
-    var o = choix.options[choix.selectedIndex];
-    if (!o || !o.value) { dire('Choisissez un pronostic.'); return; }
-    var saisie = document.getElementById('cb-prono-cote');
-    var c = saisie.value.trim() ? cote(saisie.value) : cote(o.getAttribute('data-cote'));
-    if (c == null) { dire('Cote invalide : entre 1,01 et 1 000.'); return; }
-    if (ajouter({ pronostic_id: o.value, match: o.getAttribute('data-match'), rencontre: o.getAttribute('data-rencontre'),
-                  selection: o.getAttribute('data-selection'), cote: c, coup_envoi: o.getAttribute('data-coup'),
-                  premium: o.getAttribute('data-premium') === '1' })) {
-      choix.selectedIndex = 0; saisie.value = '';
-    }
-  });
+  if (liste) {
+    liste.addEventListener('click', function (e) {
+      var b = e.target.closest('.cb-ajouter');
+      if (!b || b.disabled) return;
+      var li = b.closest('.cf-prono');
+      var c = cote(li.getAttribute('data-cote'));
+      if (c == null) { dire('Cote du pronostic invalide : corrigez-la après l\u2019ajout.'); c = 1.01; }
+      ajouter(depuisProno(li, c));
+    });
+    document.getElementById('cb-recherche').addEventListener('input', filtrer);
+    document.getElementById('cb-pronos').addEventListener('click', function (e) {
+      var puce = e.target.closest('.cb-filtre');
+      if (!puce) return;
+      filtre = puce.getAttribute('data-filtre');
+      Array.prototype.forEach.call(document.querySelectorAll('.cb-filtre'), function (x) {
+        var actif = x === puce;
+        x.classList.toggle('btn-primary', actif);
+        x.classList.toggle('btn-outline', !actif);
+        x.setAttribute('aria-pressed', actif ? 'true' : 'false');
+      });
+      filtrer();
+    });
+  }
 
   document.getElementById('cb-ajouter-libre').addEventListener('click', function () {
     var rencontre = document.getElementById('cb-libre-match').value.trim();
@@ -356,11 +419,9 @@
   try { reprise = JSON.parse(champ.value || '[]'); } catch (e) { reprise = []; }
   (Array.isArray(reprise) ? reprise : []).forEach(function (r) {
     if (r && r.pronostic_id) {
-      var o = option(r.pronostic_id);
-      if (!o) return;
-      lignes.push({ pronostic_id: r.pronostic_id, match: o.getAttribute('data-match'), rencontre: o.getAttribute('data-rencontre'),
-                    selection: o.getAttribute('data-selection'), cote: cote(r.cote) || cote(o.getAttribute('data-cote')),
-                    coup_envoi: o.getAttribute('data-coup'), premium: o.getAttribute('data-premium') === '1' });
+      var li = prono(r.pronostic_id);
+      if (!li) return;
+      lignes.push(depuisProno(li, cote(r.cote) || cote(li.getAttribute('data-cote'))));
     } else if (r && r.libre && cote(r.libre.cote) && r.libre.coup_envoi) {
       lignes.push({ rencontre: String(r.libre.rencontre || ''), selection: String(r.libre.selection || ''),
                     selection_en: String(r.libre.selection_en || ''), cote: cote(r.libre.cote), coup_envoi: String(r.libre.coup_envoi) });

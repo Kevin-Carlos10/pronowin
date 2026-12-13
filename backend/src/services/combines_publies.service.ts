@@ -37,7 +37,7 @@ export const FORMAT_CODE_COUPON = /^[A-Za-z0-9-]{3,40}$/;
 /** L'historique que l'application montre. */
 export const FENETRE_HISTORIQUE_JOURS = 30;
 /** Jusqu'où l'on choisit les pronostics à combiner. */
-export const FENETRE_ELIGIBLES_JOURS = 7;
+export const FENETRE_ELIGIBLES_JOURS = 30;
 
 const RESULTATS = new Set(['WIN', 'LOSS', 'PUSH']);
 
@@ -407,7 +407,7 @@ export async function listerCombinesAdmin(page = 1, maintenant = new Date()) {
 
 /**
  * GET /admin/combines/eligibles — les pronostics publiés qu'on peut encore
- * combiner : match à venir dans les sept jours, résultat inconnu.
+ * combiner : match à venir dans les 30 jours, résultat inconnu, gratuit ou Premium.
  */
 export async function pronosticsEligibles(maintenant = new Date()) {
   const lus = await prisma.pronostic.findMany({
