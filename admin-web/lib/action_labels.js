@@ -79,6 +79,9 @@ const ACTION_LABELS = {
   combine_retire:            { label: 'Combiné retiré',           icon: 'eye-off', cat: 'pronostic' },
   combine_remis:             { label: 'Combiné remis',            icon: 'eye', cat: 'pronostic' },
   combine_selection_reglee:  { label: 'Sélection de combiné réglée', icon: 'check', cat: 'pronostic' },
+  montante_creee:            { label: 'Montante lancée',          icon: 'rocket', cat: 'pronostic' },
+  montante_palier_publie:    { label: 'Palier de montante publié', icon: 'clipboard', cat: 'pronostic' },
+  montante_arretee:          { label: 'Montante arrêtée',         icon: 'x', cat: 'pronostic' },
 };
 /**
  * Catégories, avec leur libellé d'affichage.

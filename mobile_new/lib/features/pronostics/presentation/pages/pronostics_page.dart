@@ -29,6 +29,7 @@ import 'package:pronowin/core/config/sans_pari.dart';
 import '../../../../shared/widgets/code_promo.dart';
 import '../../../../core/router/onglet_demarrage.dart';
 import '../../../combines/combines_publies.dart';
+import '../../../combines/montantes.dart';
 
 /// Entrées animées à la première visite seulement (motion.dart).
 double? get _apparitionPronos => PremiereApparition.valeur('pronos');
@@ -40,7 +41,7 @@ class PronosticsPage extends ConsumerStatefulWidget {
   ConsumerState<PronosticsPage> createState() => _PronosticsPageState();
 }
 
-enum _PronosticsTab { all, forYou, favorites, combines }
+enum _PronosticsTab { all, forYou, favorites, combines, montante }
 
 // ── Importance des championnats ─────────────────────────────────────────────
 // Priorise les grandes compétitions dans l'affichage : sans ça, les sections
@@ -163,6 +164,7 @@ class _PronosticsPageState extends ConsumerState<PronosticsPage> {
     if (onglet == _ongletDuLien) return;
     _ongletDuLien = onglet;
     if (onglet == 'combines') _tab = _PronosticsTab.combines;
+    if (onglet == 'montante') _tab = _PronosticsTab.montante;
   }
 
   @override
@@ -281,6 +283,8 @@ class _PronosticsPageState extends ConsumerState<PronosticsPage> {
 
         // ── Vue Combinés (11 décembre 2026) ───────────────────────────────────
         if (_tab == _PronosticsTab.combines) const Expanded(child: VueCombinesPublies()),
+        // ── Vue Montante (13 décembre 2026) ───────────────────────────────────
+        if (_tab == _PronosticsTab.montante) const Expanded(child: VueMontantes()),
 
         // ── Vue Favoris ───────────────────────────────────────────────────────
         if (showFavorites) Expanded(
@@ -1696,6 +1700,14 @@ class _TabToggle extends StatelessWidget {
             icon:   Icons.receipt_long_rounded,
             active: tab == _PronosticsTab.combines,
             onTap:  () => onTab(_PronosticsTab.combines),
+          ),
+          const SizedBox(width: 8),
+          _Tab(
+            key:    const Key('onglet-montante'),
+            label:  tr(context, "Montante"),
+            icon:   Icons.trending_up_rounded,
+            active: tab == _PronosticsTab.montante,
+            onTap:  () => onTab(_PronosticsTab.montante),
           ),
         ]),
       ),

@@ -1,4 +1,4 @@
-# Version 1.0.47 (63) — les combinés de l'équipe, avec le code coupon
+# Version 1.0.47 (63) — les combinés et la montante de l'équipe, avec le code coupon
 
 Préparée le 11 décembre 2026, après la 1.0.46 (62).
 
@@ -21,6 +21,22 @@ Préparée le 11 décembre 2026, après la 1.0.46 (62).
 - Sur iPhone, la section est présente mais sans les cotes, comme ailleurs
   dans l'application.
 
+## La montante
+
+- **Un onglet « Montante » dans Pronos**. Une montante part d'une mise de
+  départ vers un objectif (par exemple 1 000 FCFA vers 50 000 FCFA). Chaque
+  palier est un combiné de l'équipe, avec son code coupon, qui rejoue tout le
+  capital : un palier gagné le multiplie par sa cote, un palier perdu arrête
+  la montante, l'objectif atteint la termine.
+- On y suit la progression (capital et objectif), le palier en jeu avec sa
+  mise et son gain possible, puis les paliers joués.
+- Le code coupon du palier est réservé aux abonnés Premium, comme pour les
+  combinés.
+- **Sur l'accueil, une carte** présente la montante en cours et mène à
+  l'onglet. La notification d'un nouveau palier y mène aussi.
+- Sur iPhone, ni cote ni montant : la progression se lit en pourcentage de
+  l'objectif.
+
 ## Déjà en ligne côté serveur
 
 - Les combinés, la nouvelle table et la migration (déployés le 11 décembre,
@@ -32,11 +48,13 @@ Préparée le 11 décembre 2026, après la 1.0.46 (62).
 
 ## À faire à la publication
 
-- **Serveur** : rien. Il est déjà sur 977f651.
+- **Serveur** : déployer la montante (nouvelle table `montantes`, migration
+  20261213090000) avant de publier l'application.
 - **APK direct** : publier la 1.0.47.
 - **Google Play** : importer l'AAB 1.0.47.
 - **App Store** : un build iOS se lance à la main sur Codemagic. Il ne faut
   pas le soumettre tel quel : il est construit avec le volet pari
   (`SANS_PARI_IOS: "false"`).
-- Attendre que la 1.0.47 soit installée avant d'annoncer un combiné par
-  notification : les versions précédentes ouvrent Pronos sans l'onglet.
+- Attendre que la 1.0.47 soit installée avant d'annoncer un combiné ou un
+  palier par notification : les versions précédentes ouvrent Pronos sans
+  l'onglet.

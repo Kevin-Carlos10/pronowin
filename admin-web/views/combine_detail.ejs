@@ -1,5 +1,5 @@
 <% const uiText = typeof tAdmin === 'function' ? tAdmin : text => text; %>
-<%- include('layout_top', {page:'combines'}) %>
+<%- include('layout_top', {page: combine.montanteId ? 'montantes' : 'combines'}) %>
 
 <style>
 .cd-grid    { display: grid; grid-template-columns: 1fr 340px; gap: 1rem; align-items: start; }
@@ -60,7 +60,7 @@
 
 <header class="workspace-header">
   <div class="workspace-heading">
-    <p class="workspace-eyebrow">Contenu & publication · combiné</p>
+    <p class="workspace-eyebrow">Contenu & publication · <%= c.montanteId ? 'palier ' + (c.palier ?? '') + ' de montante' : 'combiné' %></p>
     <h1><svg class="ic" aria-hidden="true"><use href="#ic-clipboard"/></svg> <%= c.titre %></h1>
     <p class="workspace-description">
       <span class="badge <%= _etat[0] %>"><%= _etat[1] %></span>
@@ -69,9 +69,15 @@
     </p>
   </div>
   <div class="workspace-actions">
+    <% if (c.montanteId) { %>
+    <a href="/admin/montantes/<%= encodeURIComponent(c.montanteId) %>" class="btn btn-outline btn-sm">
+      <svg class="ic" aria-hidden="true"><use href="#ic-arrow-left"/></svg> <%= uiText("Retour à la montante") %>
+    </a>
+    <% } else { %>
     <a href="/admin/combines" class="btn btn-outline btn-sm">
       <svg class="ic" aria-hidden="true"><use href="#ic-arrow-left"/></svg> <%= uiText("Retour aux combinés") %>
     </a>
+    <% } %>
   </div>
 </header>
 

@@ -77,13 +77,15 @@ class CombinePublie {
   final DateTime? premierCoupEnvoi;
   /// a_venir | en_cours | gagne | perdu | rembourse
   final String etat;
+  /// WIN | LOSS | PUSH, nul tant qu'il se joue.
+  final String? result;
   final String? codeCoupon;
   final bool codeReservePremium;
   final List<SelectionPubliee> selections;
 
   const CombinePublie({
     required this.id, required this.titre, required this.titreEn, this.analyse, this.analyseEn, this.coteTotale,
-    this.premierCoupEnvoi, required this.etat, this.codeCoupon, required this.codeReservePremium, required this.selections,
+    this.premierCoupEnvoi, required this.etat, this.result, this.codeCoupon, required this.codeReservePremium, required this.selections,
   });
 
   factory CombinePublie.depuisJson(Map<String, dynamic> j) => CombinePublie(
@@ -95,6 +97,7 @@ class CombinePublie {
     coteTotale: _nombre(j['cote_totale']),
     premierCoupEnvoi: _date(j['premier_coup_envoi']),
     etat: j['etat'] as String? ?? 'a_venir',
+    result: j['result'] as String?,
     codeCoupon: j['code_coupon'] as String?,
     codeReservePremium: j['code_reserve_premium'] == true,
     selections: [

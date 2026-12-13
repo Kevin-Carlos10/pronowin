@@ -1,0 +1,84 @@
+<% const uiText = typeof tAdmin === 'function' ? tAdmin : text => text; %>
+<%- include('layout_top', {page:'montantes'}) %>
+
+<style>
+.mf-carte   { padding: 1.25rem; margin-bottom: 1rem; max-width: 820px; }
+.mf-champ   { margin-bottom: 1rem; }
+.mf-champ label { display: block; font-size: var(--fs-xs); font-weight: 700; color: var(--text-m); margin-bottom: .35rem;
+                  text-transform: uppercase; letter-spacing: .04em; }
+.mf-deux    { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+@media (max-width: 640px) { .mf-deux { grid-template-columns: 1fr; } }
+.mf-aide    { font-size: var(--fs-xs); color: var(--text-dim); margin-top: .3rem; line-height: 1.5; }
+.mf-legende { font-size: var(--fs-m); font-weight: 800; margin-bottom: .8rem; }
+.mf-requis  { color: var(--on-danger); }
+.mf-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+</style>
+
+<%
+  const _s = (typeof saisie !== 'undefined' && saisie) ? saisie : null;
+  const val = (champ, defaut) => _s && typeof _s[champ] === 'string' ? _s[champ] : defaut;
+%>
+
+<header class="workspace-header">
+  <div class="workspace-heading">
+    <p class="workspace-eyebrow">Contenu & publication · montantes</p>
+    <h1><svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg> <%= uiText("Nouvelle montante") %></h1>
+    <p class="workspace-description">
+      Fixez la mise de départ et l'objectif. Les paliers se publient ensuite un à un depuis la fiche de la montante :
+      chaque palier rejoue tout le capital.
+    </p>
+  </div>
+  <div class="workspace-actions">
+    <a href="/admin/montantes" class="btn btn-outline btn-sm">
+      <svg class="ic" aria-hidden="true"><use href="#ic-arrow-left"/></svg> <%= uiText("Retour aux montantes") %>
+    </a>
+  </div>
+</header>
+
+<% if (typeof error !== 'undefined' && error) { %><div class="alert alert-error"><%= error %></div><% } %>
+
+<form method="POST" action="/admin/montantes/nouvelle" id="mt-form">
+  <div class="card cr-panel mf-carte">
+    <div class="mf-legende">La montante</div>
+    <div class="mf-champ">
+      <label for="mt-titre"><%= uiText("Titre") %> <span class="mf-requis" aria-hidden="true">*</span></label>
+      <input class="input" type="text" id="mt-titre" name="titre" maxlength="80" required value="<%= val('titre', 'Montante de la semaine') %>">
+    </div>
+    <div class="mf-deux">
+      <div class="mf-champ">
+        <label for="mt-mise"><%= uiText("Mise de départ (FCFA)") %> <span class="mf-requis" aria-hidden="true">*</span></label>
+        <input class="input" type="text" inputmode="numeric" id="mt-mise" name="mise_depart" maxlength="12" required
+               pattern="[0-9  ]+" value="<%= val('mise_depart', '1000') %>">
+      </div>
+      <div class="mf-champ">
+        <label for="mt-objectif"><%= uiText("Objectif (FCFA)") %> <span class="mf-requis" aria-hidden="true">*</span></label>
+        <input class="input" type="text" inputmode="numeric" id="mt-objectif" name="objectif" maxlength="13" required
+               pattern="[0-9  ]+" value="<%= val('objectif', '50000') %>">
+      </div>
+    </div>
+    <div class="mf-aide">Des nombres entiers de FCFA ; l'objectif dépasse la mise de départ.</div>
+    <div class="mf-champ">
+      <label for="mt-description"><%= uiText("Présentation") %></label>
+      <textarea class="input" id="mt-description" name="description" rows="3" maxlength="1000"><%= val('description', '') %></textarea>
+      <div class="mf-aide">Facultative : le principe de cette montante, en une ou deux phrases. Visible par tous.</div>
+    </div>
+    <div class="mf-deux" lang="en">
+      <div class="mf-champ">
+        <label for="mt-titre-en">Title (English)</label>
+        <input class="input" type="text" id="mt-titre-en" name="titre_en" maxlength="80" value="<%= val('titre_en', '') %>">
+      </div>
+      <div class="mf-champ">
+        <label for="mt-description-en">Description (English)</label>
+        <textarea class="input" id="mt-description-en" name="description_en" rows="3" maxlength="1000"><%= val('description_en', '') %></textarea>
+      </div>
+    </div>
+  </div>
+  <div class="mf-actions">
+    <button type="submit" class="btn btn-primary">
+      <svg class="ic" aria-hidden="true"><use href="#ic-rocket"/></svg> <%= uiText("Lancer la montante") %>
+    </button>
+    <a href="/admin/montantes" class="btn btn-outline"><%= uiText("Annuler") %></a>
+  </div>
+</form>
+
+<%- include('layout_bottom') %>

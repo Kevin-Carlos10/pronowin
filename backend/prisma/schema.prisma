@@ -1201,9 +1201,15 @@ model CombinePublie {
   auteur           String
   publieLe         DateTime                 @default(now()) @map("publie_le")
   modifieLe        DateTime                 @updatedAt @map("modifie_le")
+  /// Un palier d'une montante (13 décembre 2026) : il n'apparaît pas parmi
+  /// les combinés, seulement dans sa montante.
+  montanteId       String?                  @map("montante_id")
+  palier           Int?
   selections       CombinePublieSelection[]
+  montante         Montante?                @relation(fields: [montanteId], references: [id], onDelete: Cascade)
 
   @@index([retire, publieLe])
+  @@index([montanteId])
   @@map("combines_publies")
 }
 
@@ -1236,4 +1242,33 @@ model CombinePublieSelection {
   @@index([combineId])
   @@index([pronosticId])
   @@map("combines_publies_selections")
+}
+
+/// Une montante de l'équipe (13 décembre 2026) : une mise de départ, un
+/// objectif, et des paliers — des combinés publiés, avec leur code coupon.
+/// Chaque palier rejoue tout le capital ; une défaite arrête la montante,
+/// l'objectif atteint la termine gagnée. Décisions de l'utilisateur ce jour-là :
+/// suivie par tous, le code coupon réservé au Premium comme pour les
+/// combinés ; un onglet « Montante » dans Pronos et une carte sur l'accueil.
+///
+/// Rien n'est stocké du capital ni de l'état : ils se recalculent sur les
+/// paliers et leurs résultats (montantes.service.ts).
+model Montante {
+  id            String          @id @default(uuid())
+  titre         String
+  titreEn       String?         @map("titre_en")
+  description   String?
+  descriptionEn String?         @map("description_en")
+  /// En FCFA.
+  miseDepart    Int             @map("mise_depart")
+  objectif      Int
+  /// Arrêtée par l'équipe avant son terme.
+  arreteeLe     DateTime?       @map("arretee_le")
+  auteur        String
+  creeLe        DateTime        @default(now()) @map("cree_le")
+  modifieLe     DateTime        @updatedAt @map("modifie_le")
+  paliers       CombinePublie[]
+
+  @@index([creeLe])
+  @@map("montantes")
 }

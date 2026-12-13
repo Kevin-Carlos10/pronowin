@@ -60,6 +60,10 @@ jest.mock('../services/programmations.service', () => ({
   programmerPublication: async () => ({}), programmerNotification: async () => ({}),
   annulerProgrammation: async () => ({}), listerProgrammations: async () => ({}),
 }));
+jest.mock('../services/montantes.service', () => ({
+  arreterMontante: async () => ({}), creerMontante: async () => ({}), lireMontanteAdmin: async () => ({}),
+  listerMontantesAdmin: async () => ({}), publierPalier: async () => ({}),
+}));
 jest.mock('../services/combines_publies.service', () => ({
   listerCombinesAdmin: async () => ({}), lireCombineAdmin: async () => ({}), modifierCombine: async () => ({}),
   pronosticsEligibles: async () => [], publierCombine: async () => ({}), reglerSelectionPubliee: async () => ({}),

@@ -125,7 +125,7 @@ void main() {
 
   test('l\'onglet Combinés de Pronos, ouvert par le lien de l\'accueil et de la notification', () {
     final page = File('lib/features/pronostics/presentation/pages/pronostics_page.dart').readAsStringSync();
-    expect(page, contains("enum _PronosticsTab { all, forYou, favorites, combines }"));
+    expect(page, contains("enum _PronosticsTab { all, forYou, favorites, combines"));
     expect(page, contains("Key('onglet-combines')"));
     expect(page, contains("queryParameters['onglet']"));
     expect(page, contains('const Expanded(child: VueCombinesPublies())'));

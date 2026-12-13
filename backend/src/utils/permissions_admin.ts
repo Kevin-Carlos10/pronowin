@@ -111,6 +111,9 @@ const REGLES: Regle[] = [
   // Les combinés publiés et leur code coupon (11 décembre 2026) : avec les pronostics.
   [LIRE,   /^\/admin\/combines(\/[^/]+)?$/,                       section('pronostics', 'read')],
   [ECRIRE, /^\/admin\/combines(\/[^/]+(\/retirer|\/selections\/[^/]+\/resultat)?)?$/, section('pronostics', 'write')],
+  // Les montantes (13 décembre 2026) : leurs paliers sont des combinés.
+  [LIRE,   /^\/admin\/montantes(\/[^/]+)?$/,                      section('pronostics', 'read')],
+  [ECRIRE, /^\/admin\/montantes(\/[^/]+\/(paliers|arreter))?$/,  section('pronostics', 'write')],
 
   // ── Programmations : chaque type relève de sa section ──
   [LIRE,   /^\/admin\/programmations\/pronostics$/,                section('pronostics', 'read')],

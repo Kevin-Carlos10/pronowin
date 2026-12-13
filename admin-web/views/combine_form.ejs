@@ -1,5 +1,5 @@
 <% const uiText = typeof tAdmin === 'function' ? tAdmin : text => text; %>
-<%- include('layout_top', {page:'combines'}) %>
+<%- include('layout_top', {page: (typeof montante !== 'undefined' && montante) ? 'montantes' : 'combines'}) %>
 
 <style>
 .cf-grid    { display: grid; grid-template-columns: 1fr 360px; gap: 1rem; align-items: start; }
@@ -37,6 +37,10 @@
 
 <%
   const _s = (typeof saisie !== 'undefined' && saisie) ? saisie : null;
+  // Un palier de montante (13 décembre 2026) : le même coupon, dès une sélection.
+  const _m = (typeof montante !== 'undefined' && montante) ? montante : null;
+  const _retour = _m ? '/admin/montantes/' + encodeURIComponent(_m.id) : '/admin/combines';
+  const _fcfa = (v) => Number(v).toLocaleString('fr-FR') + ' FCFA';
   const _eligibles = (typeof eligibles !== 'undefined' && Array.isArray(eligibles)) ? eligibles : [];
   const _errListe = typeof erreur !== 'undefined' ? erreur : null;
   const val = (champ, defaut) => _s && typeof _s[champ] === 'string' ? _s[champ] : defaut;
@@ -47,16 +51,21 @@
 
 <header class="workspace-header">
   <div class="workspace-heading">
-    <p class="workspace-eyebrow">Contenu & publication · combinés</p>
+    <p class="workspace-eyebrow">Contenu & publication · <%= _m ? 'montante' : 'combinés' %></p>
+    <% if (_m) { %>
+    <h1><svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg> Palier <%= _m.prochainNumero %> · <%= _m.titre %></h1>
+    <% } else { %>
     <h1><svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg> <%= uiText("Nouveau combiné") %></h1>
+    <% } %>
     <p class="workspace-description">
+      <% if (_m) { %>Ce palier rejoue tout le capital de la montante : <strong><%= _fcfa(_m.capital) %></strong>, pour un objectif de <%= _fcfa(_m.objectif) %>. <% } %>
       Composez d'abord le coupon chez 1xBet, puis reprenez ici ses sélections et son code. Après la publication, les
       sélections ne changent plus : ce sont celles du coupon.
     </p>
   </div>
   <div class="workspace-actions">
-    <a href="/admin/combines" class="btn btn-outline btn-sm">
-      <svg class="ic" aria-hidden="true"><use href="#ic-arrow-left"/></svg> <%= uiText("Retour aux combinés") %>
+    <a href="<%= _retour %>" class="btn btn-outline btn-sm">
+      <svg class="ic" aria-hidden="true"><use href="#ic-arrow-left"/></svg> <%= _m ? uiText("Retour à la montante") : uiText("Retour aux combinés") %>
     </a>
   </div>
 </header>
@@ -65,7 +74,8 @@
 <% if (_errListe) { %><div class="alert alert-error">Pronostics PronoWin indisponibles : <%= _errListe %></div><% } %>
 <div class="cf-alerte" id="cb-alerte" role="alert" hidden></div>
 
-<form method="POST" action="/admin/combines/nouveau" id="cb-form" class="cf-grid">
+<form method="POST" action="<%= _m ? '/admin/montantes/' + encodeURIComponent(_m.id) + '/palier' : '/admin/combines/nouveau' %>" id="cb-form" class="cf-grid"
+      data-minimum="<%= _m ? 1 : 2 %>">
   <input type="hidden" name="selections" id="cb-selections" value="<%= JSON.stringify(_s ? _s.selections : []) %>">
 
   <div>
@@ -75,7 +85,7 @@
         <div class="cf-champ">
           <label for="cb-titre"><%= uiText("Titre") %> <span class="cf-requis" aria-hidden="true">*</span></label>
           <input class="input" type="text" id="cb-titre" name="titre" maxlength="80" required
-                 value="<%= val('titre', 'Combiné du jour') %>">
+                 value="<%= val('titre', _m ? 'Palier ' + _m.prochainNumero : 'Combiné du jour') %>">
         </div>
         <div class="cf-champ">
           <label for="cb-code"><%= uiText("Code coupon 1xBet") %> <span class="cf-requis" aria-hidden="true">*</span></label>
@@ -105,7 +115,7 @@
     </div>
 
     <div class="card cr-panel cf-carte cf-sans-marge">
-      <div class="cf-tete"><div class="cf-legende">Les sélections <span class="cf-sous">de 2 à 10, dans l'ordre du coupon</span></div></div>
+      <div class="cf-tete"><div class="cf-legende">Les sélections <span class="cf-sous">de <%= _m ? 1 : 2 %> à 10, dans l'ordre du coupon</span></div></div>
       <div class="table-wrap">
         <table class="cf-tab">
           <thead>
@@ -137,9 +147,9 @@
 
     <div class="cf-actions">
       <button type="submit" class="btn btn-primary">
-        <svg class="ic" aria-hidden="true"><use href="#ic-send"/></svg> <%= uiText("Publier le combiné") %>
+        <svg class="ic" aria-hidden="true"><use href="#ic-send"/></svg> <%= _m ? uiText("Publier le palier") : uiText("Publier le combiné") %>
       </button>
-      <a href="/admin/combines" class="btn btn-outline"><%= uiText("Annuler") %></a>
+      <a href="<%= _retour %>" class="btn btn-outline"><%= uiText("Annuler") %></a>
     </div>
   </div>
 
@@ -203,8 +213,8 @@
 
 <script>
 (function () {
-  var MIN = 2, MAX = 10;
   var form = document.getElementById('cb-form');
+  var MIN = Number(form.getAttribute('data-minimum')) || 2, MAX = 10;
   var champ = document.getElementById('cb-selections');
   var corps = document.getElementById('cb-lignes');
   var vide = document.getElementById('cb-vide');

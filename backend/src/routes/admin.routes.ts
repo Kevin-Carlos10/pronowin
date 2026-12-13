@@ -22,6 +22,9 @@ import {
   listerCombinesAdmin, lireCombineAdmin, modifierCombine, pronosticsEligibles, publierCombine,
   reglerSelectionPubliee, retirerCombine,
 } from '../services/combines_publies.service';
+import {
+  arreterMontante, creerMontante, lireMontanteAdmin, listerMontantesAdmin, publierPalier,
+} from '../services/montantes.service';
 const r   = Router();
 const svc = new AdminAuthService();
 const subSvc = new SubscriptionService();
@@ -339,6 +342,45 @@ r.post('/combines/:id/retirer', adminMiddleware, async (req: AdminRequest, res) 
 r.post('/combines/:id/selections/:selectionId/resultat', adminMiddleware, async (req: AdminRequest, res) => {
   try { res.json(await reglerSelectionPubliee(req.params.id, req.params.selectionId, req.body?.resultat ?? null)); }
   catch (e: any) { repondreErreur(res, e); }
+});
+
+// ─── Montantes ───────────────────────────────────────────────────────────────
+//
+// Mise de départ, objectif et paliers-combinés (13 décembre 2026,
+// montantes.service.ts).
+
+r.get('/montantes', adminMiddleware, async (_req: AdminRequest, res) => {
+  try { res.json(await listerMontantesAdmin()); }
+  catch (e: any) { repondreErreur(res, e); }
+});
+
+r.get('/montantes/:id', adminMiddleware, async (req: AdminRequest, res) => {
+  try { res.json(await lireMontanteAdmin(req.params.id)); }
+  catch (e: any) { repondreErreur(res, e); }
+});
+
+/** POST /admin/montantes — lance une montante (titre, mise de départ, objectif). */
+r.post('/montantes', adminMiddleware, async (req: AdminRequest, res) => {
+  try {
+    const m = await creerMontante(req.body ?? {}, auteurDe(req));
+    res.status(201).json(await lireMontanteAdmin(m.id));
+  } catch (e: any) { repondreErreur(res, e, 422); }
+});
+
+/** POST /admin/montantes/:id/paliers — publie le palier suivant (corps d'un combiné). */
+r.post('/montantes/:id/paliers', adminMiddleware, async (req: AdminRequest, res) => {
+  try {
+    const c = await publierPalier(req.params.id, req.body ?? {}, auteurDe(req));
+    res.status(201).json({ montante: await lireMontanteAdmin(req.params.id), combineId: c.id });
+  } catch (e: any) { repondreErreur(res, e, 422); }
+});
+
+/** POST /admin/montantes/:id/arreter — arrête la montante avant son terme. */
+r.post('/montantes/:id/arreter', adminMiddleware, async (req: AdminRequest, res) => {
+  try {
+    await arreterMontante(req.params.id);
+    res.json(await lireMontanteAdmin(req.params.id));
+  } catch (e: any) { repondreErreur(res, e); }
 });
 
 // ─── Avis des utilisateurs ───────────────────────────────────────────────────

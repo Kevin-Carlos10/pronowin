@@ -91,9 +91,11 @@ interface SelectionResolue {
   premium: boolean;
 }
 
-async function resoudre(entrees: unknown, maintenant: Date): Promise<SelectionResolue[]> {
-  if (!Array.isArray(entrees) || entrees.length < COMBINE_MIN || entrees.length > COMBINE_MAX) {
-    throw new ErreurMetier(`Un combiné compte de ${COMBINE_MIN} à ${COMBINE_MAX} sélections.`, 422, 'COMBINE_SIZE');
+async function resoudre(entrees: unknown, maintenant: Date, minimum = COMBINE_MIN): Promise<SelectionResolue[]> {
+  if (!Array.isArray(entrees) || entrees.length < minimum || entrees.length > COMBINE_MAX) {
+    throw new ErreurMetier(minimum === 1
+      ? `Un palier compte de 1 à ${COMBINE_MAX} sélections.`
+      : `Un combiné compte de ${minimum} à ${COMBINE_MAX} sélections.`, 422, 'COMBINE_SIZE');
   }
   const vusMatchs = new Set<string>();
   const lignes: SelectionResolue[] = [];
@@ -164,20 +166,29 @@ function lireChamps(entree: any): ChampsTexte {
 
 // ─── L'équipe publie, corrige, retire, règle ─────────────────────────────────
 
+/**
+ * Un palier de montante (13 décembre 2026) : un combiné rattaché à sa
+ * montante, qui peut ne compter qu'une sélection, et dont l'annonce dit le
+ * palier. Les vérifications propres à la montante sont dans montantes.service.ts.
+ */
+export interface PalierAPublier { montanteId: string; palier: number; titreMontante: string; titreMontanteEn: string | null }
+
 /** POST /admin/combines — publie le combiné et, sur demande, l'annonce. */
-export async function publierCombine(entree: any, auteur: string, maintenant = new Date()) {
+export async function publierCombine(entree: any, auteur: string, maintenant = new Date(), palier: PalierAPublier | null = null) {
   const champs = lireChamps(entree);
-  const lignes = await resoudre(entree?.selections, maintenant);
+  const lignes = await resoudre(entree?.selections, maintenant, palier ? 1 : COMBINE_MIN);
   const premierCoupEnvoi = new Date(Math.min(...lignes.map(l => l.coupEnvoi.getTime())));
   const combine = await prisma.combinePublie.create({
     data: {
       ...champs, auteur, coteTotale: coteTotale(lignes.map(l => l.cote)), premierCoupEnvoi,
+      ...(palier ? { montanteId: palier.montanteId, palier: palier.palier } : {}),
       selections: { create: lignes.map((l, ordre) => ({ ...l, ordre })) },
     },
     include: { selections: true },
   });
   if (entree?.notifier === true || entree?.notifier === 'true' || entree?.notifier === '1') {
-    notifierCombinePublie(combine).catch((e: Error) => journal.error('[Combinés]', e.message));
+    (palier ? notifierPalierPublie(palier, combine.selections.length) : notifierCombinePublie(combine))
+      .catch((e: Error) => journal.error('[Combinés]', e.message));
   }
   return combine;
 }
@@ -248,16 +259,27 @@ export function notifierCombinePublie(c: { id: string; titre: string; titreEn: s
   });
 }
 
+/** L'annonce d'un palier : la montante et le numéro, jamais une sélection. */
+export function notifierPalierPublie(p: PalierAPublier, n: number) {
+  return notifSvc.sendToTopic(FCM_TOPICS.match, {
+    title: `Montante : palier ${p.palier} publié`,
+    titleEn: `Ladder: step ${p.palier} published`,
+    body: `${p.titreMontante} : ${n} sélection${n > 1 ? 's' : ''} à jouer, dans l’onglet Montante.`,
+    bodyEn: `${p.titreMontanteEn ?? p.titreMontante}: ${n} selection${n > 1 ? 's' : ''} to play, in the Ladder tab.`,
+    data: { type: 'match', deep_link: '/pronostics?onglet=montante' },
+  });
+}
+
 // ─── La lecture ──────────────────────────────────────────────────────────────
 
-const AVEC_SELECTIONS = {
+export const AVEC_SELECTIONS = {
   selections: {
     orderBy: { ordre: 'asc' as const },
     include: { pronostic: { select: { id: true, result: true, isPublished: true } }, match: true },
   },
 };
 
-type CombineLu = NonNullable<Awaited<ReturnType<typeof lireAvecSelections>>>;
+export type CombineLu = NonNullable<Awaited<ReturnType<typeof lireAvecSelections>>>;
 
 function lireAvecSelections(id: string) {
   return prisma.combinePublie.findUnique({ where: { id }, include: AVEC_SELECTIONS });
@@ -324,7 +346,8 @@ export async function listerCombinesPublics(userId: string | undefined, maintena
     : null;
   const premium = !!user && premiumEnCours(user, maintenant);
   const lus = await prisma.combinePublie.findMany({
-    where: { retire: false, premierCoupEnvoi: { gte: new Date(maintenant.getTime() - FENETRE_HISTORIQUE_JOURS * 86_400_000) } },
+    // Les paliers de montante vivent dans leur montante.
+    where: { retire: false, montanteId: null, premierCoupEnvoi: { gte: new Date(maintenant.getTime() - FENETRE_HISTORIQUE_JOURS * 86_400_000) } },
     orderBy: { premierCoupEnvoi: 'desc' },
     take: 40,
     include: AVEC_SELECTIONS,
@@ -337,12 +360,13 @@ export async function listerCombinesPublics(userId: string | undefined, maintena
 }
 
 /** Un combiné pour le panneau : tout, code compris. */
-function combineAdmin(c: CombineLu, maintenant: Date) {
+export function combineAdmin(c: CombineLu, maintenant: Date) {
   const resultat = resultatCombine(c.selections);
   return {
     id: c.id, titre: c.titre, titreEn: c.titreEn, analyse: c.analyse, analyseEn: c.analyseEn,
     codeCoupon: c.codeCoupon, coteTotale: c.coteTotale, premierCoupEnvoi: c.premierCoupEnvoi,
     retire: c.retire, auteur: c.auteur, publieLe: c.publieLe, modifieLe: c.modifieLe,
+    montanteId: c.montanteId, palier: c.palier,
     resultat, etat: etatDuCombine(resultat, c.premierCoupEnvoi, maintenant),
     modifiable: c.premierCoupEnvoi.getTime() > maintenant.getTime(),
     selections: c.selections.map(s => ({
@@ -372,8 +396,9 @@ export const PAR_PAGE_ADMIN = 30;
 export async function listerCombinesAdmin(page = 1, maintenant = new Date()) {
   const p = Math.max(1, Math.floor(page) || 1);
   const [total, lus] = await Promise.all([
-    prisma.combinePublie.count(),
+    prisma.combinePublie.count({ where: { montanteId: null } }),
     prisma.combinePublie.findMany({
+      where: { montanteId: null },
       orderBy: { publieLe: 'desc' }, skip: (p - 1) * PAR_PAGE_ADMIN, take: PAR_PAGE_ADMIN, include: AVEC_SELECTIONS,
     }),
   ]);

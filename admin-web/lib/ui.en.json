@@ -229,5 +229,20 @@
   "Cote du coupon": "Coupon odds",
   "Ajouter ce pronostic": "Add this prediction",
   "Coup d'envoi": "Kick-off",
-  "Ajouter la sélection libre": "Add the free selection"
+  "Ajouter la sélection libre": "Add the free selection",
+  "Montantes": "Ladders",
+  "Nouvelle montante": "New ladder",
+  "Montante": "Ladder",
+  "Capital": "Capital",
+  "Paliers": "Steps",
+  "Retour aux montantes": "Back to ladders",
+  "Mise de départ (FCFA)": "Starting stake (FCFA)",
+  "Objectif (FCFA)": "Target (FCFA)",
+  "Présentation": "Description",
+  "Lancer la montante": "Start the ladder",
+  "Palier": "Step",
+  "Capital après": "Capital after",
+  "Arrêter la montante": "Stop the ladder",
+  "Retour à la montante": "Back to the ladder",
+  "Publier le palier": "Publish the step"
 }

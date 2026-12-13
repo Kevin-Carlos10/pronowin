@@ -575,5 +575,116 @@ module.exports = (app, ctx) => {
     }
   });
 
+  // ─── MONTANTES ────────────────────────────────────────────────────────────────
+  //
+  // Mise de départ, objectif et paliers (13 décembre 2026) : chaque palier est
+  // un combiné publié, avec son code coupon (backend : montantes.service.ts).
+
+  const ficheMontante = (id, message) =>
+    '/admin/montantes/' + encodeURIComponent(id) + (message ? '?' + new URLSearchParams([message]) : '');
+  const listeMontantes = (message) => '/admin/montantes' + (message ? '?' + new URLSearchParams([message]) : '');
+
+  app.get('/admin/montantes', requireAuth, requirePerm('pronostics'), async (req, res) => {
+    let donnees = null, erreur = null;
+    try {
+      donnees = (await api(req.admin.jeton).get('/admin/montantes')).data;
+    } catch (e) {
+      if (e.response?.status === 401) return res.redirect('/admin/login?expired=1');
+      erreur = e.response?.data?.message ?? e.message;
+    }
+    res.render('montantes', { donnees, erreur, success: req.query.success ?? null, error: req.query.error ?? null });
+  });
+
+  // `nouvelle` avant `:id`.
+  app.get('/admin/montantes/nouvelle', requireAuth, requirePerm('pronostics', 'write'), (req, res) => {
+    res.render('montante_form', { saisie: null, success: null, error: null });
+  });
+
+  app.post('/admin/montantes/nouvelle', requireAuth, requirePerm('pronostics', 'write'), async (req, res) => {
+    const saisie = {
+      titre: req.body.titre, titre_en: req.body.titre_en, description: req.body.description,
+      description_en: req.body.description_en, mise_depart: req.body.mise_depart, objectif: req.body.objectif,
+    };
+    try {
+      const r = await api(req.admin.jeton).post('/admin/montantes', saisie);
+      logAction(req, 'montante_creee', sanitize(r.data.titre, 80), { id: r.data.id, mise: r.data.miseDepart, objectif: r.data.objectif });
+      res.redirect(ficheMontante(r.data.id, ['success', 'Montante lancée : publiez maintenant son premier palier.']));
+    } catch (e) {
+      if (e.response?.status === 401) return res.redirect('/admin/login?expired=1');
+      res.status(422).render('montante_form', { saisie, success: null, error: e.response?.data?.message ?? e.message });
+    }
+  });
+
+  app.get('/admin/montantes/:id', requireAuth, requirePerm('pronostics'), async (req, res) => {
+    try {
+      const r = await api(req.admin.jeton).get('/admin/montantes/' + encodeURIComponent(req.params.id));
+      res.render('montante_detail', { montante: r.data, success: req.query.success ?? null, error: req.query.error ?? null });
+    } catch (e) {
+      if (e.response?.status === 401) return res.redirect('/admin/login?expired=1');
+      res.redirect(listeMontantes(['error', e.response?.status === 404
+        ? 'Montante introuvable.' : 'Lecture impossible : ' + (e.response?.data?.message ?? e.message)]));
+    }
+  });
+
+  // Le palier suivant : le formulaire du combiné, au nom de la montante.
+  app.get('/admin/montantes/:id/palier', requireAuth, requirePerm('pronostics', 'write'), async (req, res) => {
+    const a = api(req.admin.jeton);
+    try {
+      const montante = (await a.get('/admin/montantes/' + encodeURIComponent(req.params.id))).data;
+      if (!montante.peutAjouterPalier) {
+        return res.redirect(ficheMontante(req.params.id, ['error', montante.palierEnJeu
+          ? `Le palier ${montante.palierEnJeu} est en jeu : attendez son résultat avant de publier le suivant.`
+          : 'La montante est terminée : elle ne prend plus de palier.']));
+      }
+      let eligibles = [], erreur = null;
+      try { eligibles = (await a.get('/admin/combines/eligibles')).data.pronostics ?? []; }
+      catch (e) { erreur = e.response?.data?.message ?? e.message; }
+      res.render('combine_form', { montante, eligibles, erreur, saisie: null, success: null, error: null });
+    } catch (e) {
+      if (e.response?.status === 401) return res.redirect('/admin/login?expired=1');
+      res.redirect(listeMontantes(['error', 'Lecture impossible : ' + (e.response?.data?.message ?? e.message)]));
+    }
+  });
+
+  app.post('/admin/montantes/:id/palier', requireAuth, requirePerm('pronostics', 'write'), async (req, res) => {
+    const a = api(req.admin.jeton);
+    let selections = [];
+    try { selections = JSON.parse(String(req.body.selections ?? '[]')); } catch { selections = []; }
+    const saisie = {
+      titre: req.body.titre, titre_en: req.body.titre_en, analyse: req.body.analyse, analyse_en: req.body.analyse_en,
+      code_coupon: req.body.code_coupon, notifier: req.body.notifier === '1', selections: Array.isArray(selections) ? selections : [],
+    };
+    try {
+      const r = await a.post('/admin/montantes/' + encodeURIComponent(req.params.id) + '/paliers', saisie);
+      const m = r.data.montante;
+      const numero = m.paliers.find(p => p.id === r.data.combineId)?.numero ?? '';
+      logAction(req, 'montante_palier_publie', sanitize(`${m.titre} · palier ${numero}`, 80),
+        { id: m.id, combine: r.data.combineId, notifie: saisie.notifier });
+      res.redirect(ficheMontante(m.id, ['success', saisie.notifier
+        ? `Palier ${numero} publié et annoncé : il est dans l’onglet Montante de l’application.`
+        : `Palier ${numero} publié : il est dans l’onglet Montante de l’application.`]));
+    } catch (e) {
+      if (e.response?.status === 401) return res.redirect('/admin/login?expired=1');
+      let montante = null, eligibles = [];
+      try { montante = (await a.get('/admin/montantes/' + encodeURIComponent(req.params.id))).data; } catch { /* retour à la liste */ }
+      try { eligibles = (await a.get('/admin/combines/eligibles')).data.pronostics ?? []; } catch { /* la liste reste vide */ }
+      const message = e.response?.data?.message ?? e.message;
+      if (!montante) return res.redirect(listeMontantes(['error', 'Publication impossible : ' + message]));
+      if (!montante.peutAjouterPalier) return res.redirect(ficheMontante(req.params.id, ['error', message]));
+      res.status(422).render('combine_form', { montante, eligibles, erreur: null, saisie, success: null, error: message });
+    }
+  });
+
+  app.post('/admin/montantes/:id/arreter', requireAuth, requirePerm('pronostics', 'write'), async (req, res) => {
+    try {
+      const r = await api(req.admin.jeton).post('/admin/montantes/' + encodeURIComponent(req.params.id) + '/arreter', {});
+      logAction(req, 'montante_arretee', sanitize(r.data.titre, 80), { id: req.params.id, capital: r.data.capital });
+      res.redirect(ficheMontante(req.params.id, ['success', 'Montante arrêtée : elle reste dans l’historique de l’application.']));
+    } catch (e) {
+      if (e.response?.status === 401) return res.redirect('/admin/login?expired=1');
+      res.redirect(ficheMontante(req.params.id, ['error', 'Action impossible : ' + (e.response?.data?.message ?? e.message)]));
+    }
+  });
+
   // ─── TRANSACTIONS ─────────────────────────────────────────────────────────────
 };
