@@ -1,0 +1,160 @@
+<% const uiText = typeof tAdmin === 'function' ? tAdmin : text => text; %>
+<%- include('layout_top', {page:'montantes'}) %>
+
+<style>
+.md-grid    { display: grid; grid-template-columns: 1fr 340px; gap: 1rem; align-items: start; }
+@media (max-width: 1000px) { .md-grid { grid-template-columns: 1fr; } }
+.md-carte   { padding: 1.25rem; margin-bottom: 1rem; }
+.md-sans-marge { padding: 0; overflow: hidden; }
+.md-tete    { padding: 1.25rem 1.25rem .4rem; }
+.md-legende { font-size: var(--fs-m); font-weight: 800; margin-bottom: .8rem; }
+.md-ligne   { display: flex; justify-content: space-between; gap: .8rem; padding: .5rem 0;
+              border-bottom: 1px solid var(--border); font-size: var(--fs-s); }
+.md-ligne:last-of-type { border-bottom: 0; }
+.md-ligne .k { color: var(--text-dim); font-size: var(--fs-xs); }
+.md-ligne .v { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.md-barre   { width: 100%; height: 10px; margin: .4rem 0 .2rem; accent-color: var(--primary); }
+.md-aide    { font-size: var(--fs-xs); color: var(--text-dim); margin-top: .5rem; line-height: 1.5; }
+.md-tab     { width: 100%; border-collapse: collapse; font-size: var(--fs-s); }
+.md-tab th  { text-align: left; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .05em;
+              color: var(--text-m); padding: .5rem .6rem; border-bottom: 1px solid var(--border); }
+.md-tab td  { padding: .6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+.md-tab tr:last-child td { border-bottom: 0; }
+.md-tab tr.md-retire td { opacity: .62; }
+.md-sous    { display: block; font-size: var(--fs-xs); color: var(--text-dim); margin-top: .15rem; line-height: 1.45; }
+.md-chiffre { font-variant-numeric: tabular-nums; font-weight: 800; white-space: nowrap; }
+.md-code    { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 800; letter-spacing: .06em; }
+.md-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+.md-texte   { white-space: pre-line; line-height: 1.55; font-size: var(--fs-s); }
+.md-vide    { padding: 1rem 1.25rem 1.25rem; color: var(--text-dim); font-size: var(--fs-s); }
+</style>
+
+<%
+  const m = montante;
+  const _ecrit = hasPerm('pronostics', 'write');
+  const _fcfa = (v) => v == null ? '—' : Number(v).toLocaleString('fr-FR') + ' FCFA';
+  const _cote = (v) => Number(v).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const _date = (iso) => iso
+    ? new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+    : '—';
+  const _STATUTS = {
+    en_cours: ['badge-info',  'en cours'],
+    gagnee:   ['badge-ok',    'objectif atteint'],
+    perdue:   ['badge-error', 'perdue'],
+    arretee:  ['badge-warn',  'arrêtée'],
+  };
+  const _ETATS = {
+    a_venir:   ['badge-info',   'à venir'],
+    en_cours:  ['badge-purple', 'en cours'],
+    gagne:     ['badge-ok',     'gagné'],
+    perdu:     ['badge-error',  'perdu'],
+    rembourse: ['badge-warn',   'remboursé'],
+  };
+  const _st = _STATUTS[m.statut] ?? _STATUTS.en_cours;
+  const _ordre = [...m.paliers].sort((a, b) => (a.numero ?? 999) - (b.numero ?? 999));
+%>
+
+<header class="workspace-header">
+  <div class="workspace-heading">
+    <p class="workspace-eyebrow">Contenu & publication · montante</p>
+    <h1><svg class="ic" aria-hidden="true"><use href="#ic-rocket"/></svg> <%= m.titre %></h1>
+    <p class="workspace-description">
+      <span class="badge <%= _st[0] %>"><%= _st[1] %></span>
+      de <%= _fcfa(m.miseDepart) %> à <%= _fcfa(m.objectif) %> · capital <%= _fcfa(m.capital) %>
+    </p>
+  </div>
+  <div class="workspace-actions">
+    <% if (_ecrit && m.peutAjouterPalier) { %>
+    <a href="/admin/montantes/<%= encodeURIComponent(m.id) %>/palier" class="btn btn-primary btn-sm">
+      <svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg> Publier le palier <%= m.prochainNumero %>
+    </a>
+    <% } %>
+    <a href="/admin/montantes" class="btn btn-outline btn-sm">
+      <svg class="ic" aria-hidden="true"><use href="#ic-arrow-left"/></svg> <%= uiText("Retour aux montantes") %>
+    </a>
+  </div>
+</header>
+
+<% if (typeof success !== 'undefined' && success) { %><div class="alert alert-success"><%= success %></div><% } %>
+<% if (typeof error   !== 'undefined' && error  ) { %><div class="alert alert-error"><%= error %></div><% } %>
+
+<div class="md-grid">
+  <div class="card cr-panel md-carte md-sans-marge">
+    <div class="md-tete"><div class="md-legende">Les paliers</div></div>
+    <% if (_ordre.length === 0) { %>
+      <div class="md-vide">Aucun palier publié. Le premier rejoue la mise de départ : <%= _fcfa(m.miseDepart) %>.</div>
+    <% } else { %>
+    <div class="table-wrap">
+    <table class="md-tab">
+      <thead>
+        <tr>
+          <th scope="col"><%= uiText("Palier") %></th>
+          <th scope="col"><%= uiText("Mise") %></th>
+          <th scope="col"><%= uiText("Cote") %></th>
+          <th scope="col"><%= uiText("Capital après") %></th>
+          <th scope="col"><%= uiText("État") %></th>
+          <th scope="col"><%= uiText("Action") %></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% _ordre.forEach(p => { const e = _ETATS[p.etat] ?? _ETATS.a_venir;
+             const aRegler = p.selections.filter(s => s.commence && s.source !== 'pronostic' && !s.resultat).length; %>
+        <tr class="<%= p.retire ? 'md-retire' : '' %>">
+          <td><div>
+            <strong><%= p.numero != null ? 'Palier ' + p.numero : 'Retiré' %></strong>
+            <span class="md-sous"><%= p.selections.length %> sélection<%= p.selections.length > 1 ? 's' : '' %> · <%= _date(p.premierCoupEnvoi) %></span>
+            <span class="md-sous">code <span class="md-code"><%= p.codeCoupon %></span></span>
+          </div></td>
+          <td><span class="md-chiffre"><%= _fcfa(p.mise) %></span></td>
+          <td><span class="md-chiffre"><%= _cote(p.coteTotale) %></span></td>
+          <td><span class="md-chiffre"><%= p.capitalApres != null ? _fcfa(p.capitalApres) : '—' %></span></td>
+          <td><div>
+            <% if (p.retire) { %><span class="badge badge-warn">retiré</span>
+            <% } else { %><span class="badge <%= e[0] %>"><%= e[1] %></span><% } %>
+            <% if (aRegler) { %><span class="md-sous"><%= aRegler %> sélection<%= aRegler > 1 ? 's' : '' %> à régler à la main</span><% } %>
+          </div></td>
+          <td>
+            <a href="/admin/combines/<%= encodeURIComponent(p.id) %>" class="btn btn-outline btn-sm"
+               aria-label="Ouvrir le palier <%= p.numero ?? '' %>">
+              <svg class="ic" aria-hidden="true"><use href="#ic-eye"/></svg> <%= uiText("Ouvrir") %>
+            </a>
+          </td>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+    </div>
+    <% } %>
+  </div>
+
+  <aside>
+    <div class="card cr-panel md-carte">
+      <div class="md-legende">La progression</div>
+      <progress class="md-barre" max="<%= m.objectif %>" value="<%= Math.min(m.capital, m.objectif) %>"
+                aria-label="Capital <%= _fcfa(m.capital) %> sur <%= _fcfa(m.objectif) %>"></progress>
+      <div class="md-ligne"><span class="k">Mise de départ</span><span class="v"><%= _fcfa(m.miseDepart) %></span></div>
+      <div class="md-ligne"><span class="k">Capital</span><span class="v"><%= _fcfa(m.capital) %></span></div>
+      <div class="md-ligne"><span class="k">Objectif</span><span class="v"><%= _fcfa(m.objectif) %></span></div>
+      <div class="md-ligne"><span class="k">Lancée</span><span class="v"><%= m.auteur %>, <%= _date(m.creeLe) %></span></div>
+      <% if (m.arreteeLe) { %><div class="md-ligne"><span class="k">Arrêtée</span><span class="v"><%= _date(m.arreteeLe) %></span></div><% } %>
+      <% if (m.description) { %><p class="md-texte"><%= m.description %></p><% } %>
+      <% if (m.palierEnJeu) { %>
+      <p class="md-aide">Le palier <%= m.palierEnJeu %> est en jeu : le suivant se publie quand il est gagné ou remboursé.</p>
+      <% } %>
+    </div>
+
+    <% if (_ecrit && m.peutAjouterPalier) { %>
+    <div class="card cr-panel md-carte">
+      <div class="md-legende">Arrêter</div>
+      <form method="POST" action="/admin/montantes/<%= encodeURIComponent(m.id) %>/arreter">
+        <button type="submit" class="btn btn-outline btn-sm">
+          <svg class="ic" aria-hidden="true"><use href="#ic-x"/></svg> <%= uiText("Arrêter la montante") %>
+        </button>
+      </form>
+      <p class="md-aide">Avant son terme, sans palier en jeu. Elle reste dans l'historique de l'application, avec son capital.</p>
+    </div>
+    <% } %>
+  </aside>
+</div>
+
+<%- include('layout_bottom') %>

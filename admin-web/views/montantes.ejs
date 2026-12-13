@@ -1,0 +1,118 @@
+<% const uiText = typeof tAdmin === 'function' ? tAdmin : text => text; %>
+<%- include('layout_top', {page:'montantes'}) %>
+
+<style>
+.mt-tab      { width: 100%; border-collapse: collapse; font-size: var(--fs-s); }
+.mt-tab th   { text-align: left; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .05em;
+               color: var(--text-m); padding: .55rem .7rem; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.mt-tab td   { padding: .6rem .7rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+.mt-tab tr:last-child td { border-bottom: 0; }
+.mt-titre    { font-weight: 700; line-height: 1.4; }
+.mt-sous     { display: block; font-size: var(--fs-xs); color: var(--text-dim); margin-top: .15rem; line-height: 1.45; }
+.mt-chiffre  { font-variant-numeric: tabular-nums; font-weight: 800; white-space: nowrap; }
+.mt-carte    { padding: 0; overflow: hidden; }
+.mt-note     { font-size: var(--fs-xs); color: var(--text-dim); margin-top: .7rem; line-height: 1.6; }
+</style>
+
+<%
+  const _d    = (typeof donnees !== 'undefined' && donnees) ? donnees : null;
+  const _err  = typeof erreur !== 'undefined' ? erreur : null;
+  const _rows = _d ? (_d.montantes ?? []) : [];
+  const _ecrit = hasPerm('pronostics', 'write');
+  const _fcfa = (v) => Number(v).toLocaleString('fr-FR') + ' FCFA';
+  const _date = (iso) => iso ? new Date(iso).toLocaleString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+  const _STATUTS = {
+    en_cours: ['badge-info',  'en cours'],
+    gagnee:   ['badge-ok',    'objectif atteint'],
+    perdue:   ['badge-error', 'perdue'],
+    arretee:  ['badge-warn',  'arrêtée'],
+  };
+%>
+
+<header class="workspace-header">
+  <div class="workspace-heading">
+    <p class="workspace-eyebrow">Contenu & publication</p>
+    <h1><svg class="ic" aria-hidden="true"><use href="#ic-rocket"/></svg> <%= uiText("Montantes") %></h1>
+    <p class="workspace-description">
+      Une mise de départ, un objectif, et des paliers : chaque palier est un combiné avec son code coupon, qui rejoue
+      tout le capital. Tout le monde suit la montante dans l'onglet « Montante » de l'application ; le code coupon est
+      réservé aux abonnés Premium.
+    </p>
+  </div>
+  <div class="workspace-actions">
+    <% if (_ecrit) { %>
+    <a href="/admin/montantes/nouvelle" class="btn btn-primary btn-sm">
+      <svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg> <%= uiText("Nouvelle montante") %>
+    </a>
+    <% } %>
+  </div>
+</header>
+
+<% if (typeof success !== 'undefined' && success) { %><div class="alert alert-success"><%= success %></div><% } %>
+<% if (typeof error   !== 'undefined' && error  ) { %><div class="alert alert-error"><%= error %></div><% } %>
+
+<% if (!_d) { %>
+  <div class="alert alert-error">
+    <strong><svg class="ic" aria-hidden="true"><use href="#ic-x"/></svg> API injoignable</strong>
+    — impossible de lire les montantes<%= _err ? ' : ' + _err : '.' %>
+  </div>
+<% } else if (_rows.length === 0) { %>
+  <div class="card">
+    <div class="empty-state">
+      <div class="empty-state-title">Aucune montante</div>
+      <div class="empty-state-desc">
+        Lancez une montante avec sa mise de départ et son objectif, puis publiez ses paliers un à un : le suivant
+        s'ouvre quand le précédent est gagné.
+      </div>
+    </div>
+  </div>
+<% } else { %>
+
+<div class="card cr-panel mt-carte">
+  <div class="table-wrap">
+  <table class="mt-tab">
+    <thead>
+      <tr>
+        <th scope="col"><%= uiText("Montante") %></th>
+        <th scope="col"><%= uiText("Capital") %></th>
+        <th scope="col"><%= uiText("Paliers") %></th>
+        <th scope="col"><%= uiText("État") %></th>
+        <th scope="col"><%= uiText("Action") %></th>
+      </tr>
+    </thead>
+    <tbody>
+      <% _rows.forEach(m => { const st = _STATUTS[m.statut] ?? _STATUTS.en_cours;
+           const joues = m.paliers.filter(p => p.numero != null).length; %>
+      <tr>
+        <td><div>
+          <span class="mt-titre"><%= m.titre %></span>
+          <span class="mt-sous">de <%= _fcfa(m.miseDepart) %> à <%= _fcfa(m.objectif) %> · lancée le <%= _date(m.creeLe) %> par <%= m.auteur %></span>
+        </div></td>
+        <td><span class="mt-chiffre"><%= _fcfa(m.capital) %></span></td>
+        <td><div>
+          <%= joues %>
+          <% if (m.palierEnJeu) { %><span class="mt-sous">palier <%= m.palierEnJeu %> en jeu</span>
+          <% } else if (m.peutAjouterPalier) { %><span class="mt-sous">palier <%= m.prochainNumero %> à publier</span><% } %>
+        </div></td>
+        <td><span class="badge <%= st[0] %>"><%= st[1] %></span></td>
+        <td>
+          <a href="/admin/montantes/<%= encodeURIComponent(m.id) %>" class="btn btn-outline btn-sm" aria-label="Ouvrir « <%= m.titre %> »">
+            <svg class="ic" aria-hidden="true"><use href="#ic-eye"/></svg> <%= uiText("Ouvrir") %>
+          </a>
+        </td>
+      </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<% } %>
+
+<p class="mt-note">
+  Le capital se recalcule à chaque résultat : un palier gagné le multiplie par sa cote (une sélection remboursée
+  compte pour 1), un palier perdu arrête la montante, l'objectif atteint la termine. Un palier retiré avant son
+  premier coup d'envoi ne compte pas.
+</p>
+
+<%- include('layout_bottom') %>

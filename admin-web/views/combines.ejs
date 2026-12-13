@@ -1,0 +1,135 @@
+<% const uiText = typeof tAdmin === 'function' ? tAdmin : text => text; %>
+<%- include('layout_top', {page:'combines'}) %>
+
+<style>
+.cb-tab      { width: 100%; border-collapse: collapse; font-size: var(--fs-s); }
+.cb-tab th   { text-align: left; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .05em;
+               color: var(--text-m); padding: .55rem .7rem; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.cb-tab td   { padding: .6rem .7rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+.cb-tab tr:last-child td { border-bottom: 0; }
+.cb-tab tr.cb-retire td { opacity: .62; }
+.cb-titre    { font-weight: 700; line-height: 1.4; }
+.cb-sous     { display: block; font-size: var(--fs-xs); color: var(--text-dim); margin-top: .15rem; line-height: 1.45; }
+.cb-code     { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 800; letter-spacing: .06em; }
+.cb-cote     { font-variant-numeric: tabular-nums; font-weight: 800; }
+.cb-carte    { padding: 0; overflow: hidden; }
+.cb-note     { font-size: var(--fs-xs); color: var(--text-dim); margin-top: .7rem; line-height: 1.6; }
+</style>
+
+<%
+  const _d     = (typeof donnees !== 'undefined' && donnees) ? donnees : null;
+  const _err   = typeof erreur !== 'undefined' ? erreur : null;
+  const _page  = typeof pageCourante !== 'undefined' ? pageCourante : 1;
+  const _rows  = _d ? (_d.combines ?? []) : [];
+  const _pages = _d ? Math.max(1, Math.ceil(_d.total / _d.parPage)) : 1;
+  const _ecrit = hasPerm('pronostics', 'write');
+  const _date = (iso) => iso
+    ? new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+    : '—';
+  const _cote = (v) => Number(v).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const _ETATS = {
+    a_venir:   ['badge-info',   'à venir'],
+    en_cours:  ['badge-purple', 'en cours'],
+    gagne:     ['badge-ok',     'gagné'],
+    perdu:     ['badge-error',  'perdu'],
+    rembourse: ['badge-warn',   'remboursé'],
+  };
+%>
+
+<header class="workspace-header">
+  <div class="workspace-heading">
+    <p class="workspace-eyebrow">Contenu & publication</p>
+    <h1><svg class="ic" aria-hidden="true"><use href="#ic-clipboard"/></svg> <%= uiText("Combinés") %></h1>
+    <p class="workspace-description">
+      Les combinés de l'équipe, dans l'onglet « Combinés » de l'application et sur l'accueil. Tout le monde voit les
+      sélections ; le code coupon 1xBet est réservé aux abonnés Premium.
+    </p>
+  </div>
+  <div class="workspace-actions">
+    <% if (_ecrit) { %>
+    <a href="/admin/combines/nouveau" class="btn btn-primary btn-sm">
+      <svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg> <%= uiText("Nouveau combiné") %>
+    </a>
+    <% } %>
+  </div>
+</header>
+
+<% if (typeof success !== 'undefined' && success) { %><div class="alert alert-success"><%= success %></div><% } %>
+<% if (typeof error   !== 'undefined' && error  ) { %><div class="alert alert-error"><%= error %></div><% } %>
+
+<% if (!_d) { %>
+  <div class="alert alert-error">
+    <strong><svg class="ic" aria-hidden="true"><use href="#ic-x"/></svg> API injoignable</strong>
+    — impossible de lire les combinés<%= _err ? ' : ' + _err : '.' %>
+  </div>
+<% } else if (_rows.length === 0) { %>
+  <div class="card">
+    <div class="empty-state">
+      <div class="empty-state-title">Aucun combiné publié</div>
+      <div class="empty-state-desc">
+        Composez un coupon de 2 à 10 sélections chez 1xBet, puis publiez-le ici avec son code : pronostics PronoWin
+        publiés (réglés tout seuls) ou sélections libres (réglées à la main).
+      </div>
+    </div>
+  </div>
+<% } else { %>
+
+<div class="card cr-panel cb-carte">
+  <div class="table-wrap">
+  <table class="cb-tab">
+    <thead>
+      <tr>
+        <th scope="col"><%= uiText("Combiné") %></th>
+        <th scope="col"><%= uiText("Code coupon") %></th>
+        <th scope="col"><%= uiText("Cote") %></th>
+        <th scope="col"><%= uiText("État") %></th>
+        <th scope="col"><%= uiText("Action") %></th>
+      </tr>
+    </thead>
+    <tbody>
+      <% _rows.forEach(c => { const e = _ETATS[c.etat] ?? _ETATS.a_venir;
+           const aRegler = c.selections.filter(s => s.commence && s.source !== 'pronostic' && !s.resultat).length; %>
+      <tr class="<%= c.retire ? 'cb-retire' : '' %>">
+        <td><div>
+          <span class="cb-titre"><%= c.titre %></span>
+          <span class="cb-sous"><%= c.selections.length %> sélections · premier match <%= _date(c.premierCoupEnvoi) %></span>
+          <span class="cb-sous">publié par <%= c.auteur %> le <%= _date(c.publieLe) %></span>
+        </div></td>
+        <td><span class="cb-code"><%= c.codeCoupon %></span></td>
+        <td><span class="cb-cote"><%= _cote(c.coteTotale) %></span></td>
+        <td><div>
+          <span class="badge <%= e[0] %>"><%= e[1] %></span>
+          <% if (c.retire) { %><span class="badge badge-warn">retiré</span><% } %>
+          <% if (aRegler) { %><span class="cb-sous"><%= aRegler %> sélection<%= aRegler > 1 ? 's' : '' %> à régler à la main</span><% } %>
+        </div></td>
+        <td>
+          <a href="/admin/combines/<%= encodeURIComponent(c.id) %>" class="btn btn-outline btn-sm"
+             aria-label="Ouvrir « <%= c.titre %> »">
+            <svg class="ic" aria-hidden="true"><use href="#ic-eye"/></svg> <%= uiText("Ouvrir") %>
+          </a>
+        </td>
+      </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<% if (_pages > 1) { %>
+<div class="pagination">
+  <a href="/admin/combines?page=<%= _page - 1 %>" class="btn btn-outline btn-sm <%= _page <= 1 ? 'disabled' : '' %>" aria-label="Page précédente">‹</a>
+  <span>Page <strong><%= _page %></strong> / <%= _pages %></span>
+  <a href="/admin/combines?page=<%= _page + 1 %>" class="btn btn-outline btn-sm <%= _page >= _pages ? 'disabled' : '' %>" aria-label="Page suivante">›</a>
+</div>
+<% } %>
+
+<% } %>
+
+<p class="cb-note">
+  Une sélection tirée d'un pronostic PronoWin se règle avec lui. Une sélection libre — ou celle d'un pronostic
+  modifié ou retiré après la publication — se règle à la main depuis la fiche du combiné, une fois son match
+  commencé. Un combiné se retire jusqu'au premier coup d'envoi, jamais après : un combiné perdu reste dans
+  l'historique.
+</p>
+
+<%- include('layout_bottom') %>
