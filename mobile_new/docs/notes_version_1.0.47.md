@@ -1,4 +1,4 @@
-# Version 1.0.47 (63) — les combinés et la montante de l'équipe, avec le code coupon
+# Version 1.0.47 (64) — les combinés et la montante de l'équipe, avec le code coupon
 
 Préparée le 11 décembre 2026, après la 1.0.46 (62).
 
