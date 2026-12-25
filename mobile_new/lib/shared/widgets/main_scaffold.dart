@@ -3,6 +3,8 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../core/router/ecoute_liens.dart';
 import '../../core/theme/app_theme.dart';
 import '../../features/accueil/presentation/pages/accueil_page.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
@@ -26,7 +28,7 @@ class MainScaffold extends ConsumerStatefulWidget {
 }
 
 class _MainScaffoldState extends ConsumerState<MainScaffold>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, EcouteLiens {
   late int _currentIndex;
   late List<AnimationController> _iconControllers;
   late List<Animation<double>> _iconScales;
@@ -93,6 +95,15 @@ class _MainScaffoldState extends ConsumerState<MainScaffold>
               CurvedAnimation(parent: c, curve: Curves.easeOutBack),
             ))
         .toList();
+  }
+
+  /// Un lien vers l'adresse de cet écran le ramène sur son onglet, même si la
+  /// barre du bas en a ouvert un autre entre-temps.
+  @override
+  void lienSuivi(Uri uri) {
+    if (_currentIndex == widget.initialIndex || uri.path != GoRouterState.of(context).uri.path) return;
+    if (ref.read(sansPariProvider) && widget.initialIndex == _ongletBankroll) return;
+    setState(() => _currentIndex = widget.initialIndex);
   }
 
   @override

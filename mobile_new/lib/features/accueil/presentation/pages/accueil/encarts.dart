@@ -62,6 +62,68 @@ class _TutorielsBanner extends StatelessWidget {
 // ══════════════════════════════════════════════════════════════════════════════
 // MES FAVORIS
 // ══════════════════════════════════════════════════════════════════════════════
+/// Les prochains matchs des équipes suivies, en tête de l'accueil (25 décembre
+/// 2026). Choisies au premier lancement, elles doivent se voir tout de suite :
+/// sans match dans les jours qui viennent, le bloc le dit au lieu de
+/// disparaître. Rien pour qui ne suit aucune équipe.
+class _MesEquipes extends ConsumerWidget {
+  const _MesEquipes();
+
+  static const _max = 3;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final equipes = ref.watch(favorisProvider).valueOrNull?.equipes ?? const <EquipeSuivie>[];
+    if (equipes.isEmpty) return const SizedBox.shrink();
+    final matchs = ref.watch(matchsEquipesSuiviesProvider);
+    final liste = matchs.valueOrNull ?? const <MatchEntity>[];
+    final invite = !ref.watch(effectiveLoggedInProvider);
+    return Column(
+      key: const Key('accueil-mes-equipes'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _SectionHeader(
+          title: tr(context, "Mes équipes"),
+          leading: const Icon(Icons.star_rounded, color: AppColors.primary, size: 17),
+          onMore: () => context.go('/pronostics?onglet=suivis')),
+        const SizedBox(height: 10),
+        if (liste.isNotEmpty)
+          BlocLignesMatch(matchs: liste.take(_max).toList(), avecDate: true)
+        else if (!matchs.isLoading)
+          Container(
+            key: const Key('mes-equipes-sans-match'),
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(color: context.cl.surface, borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: context.cl.border, width: 0.5)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Wrap(spacing: 10, runSpacing: 10, children: [
+                for (final e in equipes.take(6))
+                  Semantics(label: e.nom, image: true, child: TeamLogoWidget(url: e.logo, size: 30)),
+              ]),
+              // Hors ligne, on ne sait pas : les écussons seuls.
+              if (!matchs.hasError) ...[
+                const SizedBox(height: 10),
+                Text(tr(context, "Pas de match prévu dans les prochains jours."),
+                  style: TextStyle(color: context.cl.textS, fontSize: 13, height: 1.4)),
+              ],
+            ]),
+          ),
+        if (invite)
+          Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+            key: const Key('mes-equipes-compte'),
+            style: TextButton.styleFrom(foregroundColor: context.cl.accent,
+              padding: const EdgeInsets.symmetric(horizontal: 4), minimumSize: const Size(0, 44)),
+            onPressed: () => context.push('/auth/email?from=%2Fhome'),
+            icon: const Icon(Icons.notifications_active_rounded, size: 18),
+            label: Text(tr(context, "Crée ton compte gratuit pour recevoir leurs buts"),
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)))),
+        const SizedBox(height: 8),
+      ]);
+  }
+}
+
 class _FavoritesSection extends ConsumerWidget {
   const _FavoritesSection();
 

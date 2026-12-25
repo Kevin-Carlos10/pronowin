@@ -108,6 +108,10 @@ String cleFavorisEquipes(String compteId) => '${_prefixeEquipes}_$compteId';
 /// le serveur fait foi — un retrait sur un autre appareil vaut ici aussi.
 String cleFavorisSuivisSynchro(String compteId) => '${_prefixeSuivisSynchro}_$compteId';
 
+/// Les équipes choisies avant d'avoir un compte (premier lancement, 25
+/// décembre 2026). Elles rejoignent le premier compte ouvert ensuite.
+const cleEquipesSansCompte = '${_prefixeEquipes}_sans_compte';
+
 /// Efface les favoris de tous les comptes présents sur l'appareil.
 ///
 /// Appelé à la déconnexion et à la suppression de compte. Les sujets FCM par
@@ -155,16 +159,16 @@ class FavorisNotifier extends AsyncNotifier<EtatFavoris> {
     ref.watch(settingsProvider.select((s) => s.notifMatch));
 
     final compte = _compteId;
-    if (compte == null) return const EtatFavoris();
-
     final p = await SharedPreferences.getInstance();
+    if (compte == null) return EtatFavoris(equipes: _lireEquipes(p, cleEquipesSansCompte));
+    await _rattacherEquipes(p, compte);
     for (final id in p.getStringList(cleFavorisMatchs(compte)) ?? <String>[]) {
       await _syncMatchTopic(id, ref.read(settingsProvider).notifMatch);
     }
     final local = EtatFavoris(
       matchIds: Set.from(p.getStringList(cleFavorisMatchs(compte)) ?? const []),
       ligues:   Set.from(p.getStringList(cleFavorisLigues(compte)) ?? const []),
-      equipes:  _lireEquipes(p, compte),
+      equipes:  _lireEquipes(p, cleFavorisEquipes(compte)),
     );
 
     var etat = local;
@@ -298,10 +302,10 @@ class FavorisNotifier extends AsyncNotifier<EtatFavoris> {
     } catch (_) { /* Retried on next settings/session refresh. */ }
   }
 
-  static List<EquipeSuivie> _lireEquipes(SharedPreferences p, String compte) {
+  static List<EquipeSuivie> _lireEquipes(SharedPreferences p, String cle) {
     try {
       return [
-        for (final e in p.getStringList(cleFavorisEquipes(compte)) ?? const <String>[])
+        for (final e in p.getStringList(cle) ?? const <String>[])
           ?EquipeSuivie.fromJson(jsonDecode(e)),
       ];
     } catch (_) {
@@ -309,22 +313,48 @@ class FavorisNotifier extends AsyncNotifier<EtatFavoris> {
     }
   }
 
+  static Future<void> _ecrireEquipes(SharedPreferences p, String cle, List<EquipeSuivie> equipes) =>
+      p.setStringList(cle, [for (final e in equipes) jsonEncode(e.toJson())]);
+
+  /// Les équipes choisies sans compte passent au compte qui s'ouvre. Le
+  /// repère de synchronisation est retiré : elles s'ajoutent alors à ce que
+  /// le serveur connaît ([_synchroniserSuivis]), et y retournent au prochain
+  /// démarrage s'il ne répond pas.
+  static Future<void> _rattacherEquipes(SharedPreferences p, String compte) async {
+    final attente = _lireEquipes(p, cleEquipesSansCompte);
+    if (attente.isEmpty) return;
+    final siennes = _lireEquipes(p, cleFavorisEquipes(compte));
+    final ids = {for (final e in siennes) e.id};
+    await _ecrireEquipes(p, cleFavorisEquipes(compte), [...siennes, for (final e in attente) if (!ids.contains(e.id)) e]);
+    await p.remove(cleFavorisSuivisSynchro(compte));
+    await p.remove(cleEquipesSansCompte);
+  }
+
+  /// Suit toutes ces équipes, en plus de celles déjà suivies (premier
+  /// lancement). Sans compte, elles sont gardées sur le téléphone.
+  Future<void> suivreEquipes(List<EquipeSuivie> equipes) async {
+    final avant = await future;
+    final nouvelles = [for (final e in equipes) if (!avant.suitEquipe(e.id)) e];
+    if (nouvelles.isNotEmpty) await _garderEquipes([...avant.equipes, ...nouvelles]);
+  }
+
+  Future<void> _garderEquipes(List<EquipeSuivie> apres) async {
+    final compte = _compteId;
+    state = AsyncData((state.valueOrNull ?? const EtatFavoris()).copyWith(equipes: apres));
+    final p = await SharedPreferences.getInstance();
+    await _ecrireEquipes(p, compte == null ? cleEquipesSansCompte : cleFavorisEquipes(compte), apres);
+    if (compte != null) await _envoyerSuivis(compte, {'equipes': [for (final e in apres) e.toJson()]});
+  }
+
   /// Suit ou ne suit plus une équipe : ses matchs s'affichent dans « Suivis »,
   /// et le serveur annonce leur coup d'envoi, leurs buts et leur résultat
   /// (15 novembre 2026).
   Future<void> basculerEquipe(EquipeSuivie equipe) async {
-    final compte = _compteId;
-    if (compte == null) return;
-
     final avant = state.valueOrNull ?? const EtatFavoris();
     final apres = avant.suitEquipe(equipe.id)
         ? [for (final e in avant.equipes) if (e.id != equipe.id) e]
         : [...avant.equipes, equipe];
-
-    state = AsyncData(avant.copyWith(equipes: apres));
-    final p = await SharedPreferences.getInstance();
-    await p.setStringList(cleFavorisEquipes(compte), [for (final e in apres) jsonEncode(e.toJson())]);
-    await _envoyerSuivis(compte, {'equipes': [for (final e in apres) e.toJson()]});
+    await _garderEquipes(apres);
   }
 
   /// Met ou retire une ligue des favoris ; le serveur annonce le coup

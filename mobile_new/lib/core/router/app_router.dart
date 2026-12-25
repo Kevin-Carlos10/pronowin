@@ -26,6 +26,7 @@ import '../../features/parrainage/presentation/pages/retrait_parrainage_page.dar
 import '../../features/classement/presentation/pages/classement_page.dart';
 import '../../features/pronostics/presentation/pages/historique_page.dart';
 import '../../features/onboarding/presentation/pages/onboarding_page.dart';
+import '../../features/onboarding/presentation/pages/premier_lancement_page.dart';
 import '../../features/bankroll/presentation/pages/bet_detail_page.dart';
 import '../../features/bankroll/presentation/pages/combines_pages.dart';
 import '../../features/joueurs/presentation/pages/fiche_joueur_page.dart';
@@ -140,7 +141,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // ── Onboarding (premier lancement) ───────────────────────────────────
       GoRoute(
         path: '/onboarding',
-        pageBuilder: (_, s) => fadePage(state: s, child: const OnboardingPage()),
+        pageBuilder: (_, s) => fadePage(state: s, child: const PremierLancementPage()),
       ),
       // Le code promo du partenaire (7 novembre 2026), sur toutes les versions.
       GoRoute(
@@ -150,7 +151,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // La même présentation, rouverte depuis les paramètres.
       GoRoute(
         path: '/presentation',
-        pageBuilder: (_, s) => fadePage(state: s, child: const OnboardingPage(revoir: true)),
+        pageBuilder: (_, s) => fadePage(state: s, child: const OnboardingPage()),
       ),
 
       // ── Auth (fade — pas de contexte précédent) — accès à la demande ──────

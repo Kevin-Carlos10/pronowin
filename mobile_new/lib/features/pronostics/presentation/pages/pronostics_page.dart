@@ -27,6 +27,7 @@ import '../../../../shared/widgets/logotype_pronowin.dart';
 import '../../../bankroll/presentation/providers/bankroll_provider.dart';
 import 'package:pronowin/core/config/sans_pari.dart';
 import '../../../../shared/widgets/code_promo.dart';
+import '../../../../core/router/ecoute_liens.dart';
 import '../../../../core/router/onglet_demarrage.dart';
 import '../../../combines/combines_publies.dart';
 import '../../../combines/montantes.dart';
@@ -92,7 +93,7 @@ int _leagueImportance(String league) {
   return tier;
 }
 
-class _PronosticsPageState extends ConsumerState<PronosticsPage> {
+class _PronosticsPageState extends ConsumerState<PronosticsPage> with EcouteLiens {
   DateTime _selectedDate = DateTime.now();
   late final List<DateTime> _dates;
   _PronosticsTab _tab = _PronosticsTab.all;
@@ -163,8 +164,30 @@ class _PronosticsPageState extends ConsumerState<PronosticsPage> {
     }
     if (onglet == _ongletDuLien) return;
     _ongletDuLien = onglet;
+    _ouvrirOnglet(onglet);
+  }
+
+  /// Le même lien suivi une seconde fois rouvre l'onglet qu'il demande.
+  @override
+  void lienSuivi(Uri uri) {
+    if (uri.path != '/pronostics' || uri.queryParameters['onglet'] == null) return;
+    setState(() => _ouvrirOnglet(uri.queryParameters['onglet']));
+  }
+
+  void _ouvrirOnglet(String? onglet) {
     if (onglet == 'combines') _tab = _PronosticsTab.combines;
     if (onglet == 'montante') _tab = _PronosticsTab.montante;
+    if (onglet == 'suivis') _tab = _PronosticsTab.favorites;
+    // La notification annonce une publication que la liste, lue plus tôt,
+    // ne connaît pas encore.
+    if (onglet == 'combines' || onglet == 'montante') {
+      WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _relireSections(); });
+    }
+  }
+
+  void _relireSections() {
+    ref.invalidate(combinesPubliesProvider);
+    ref.invalidate(montantesProvider);
   }
 
   @override
@@ -243,6 +266,8 @@ class _PronosticsPageState extends ConsumerState<PronosticsPage> {
         _TabToggle(
           tab:      _tab,
           favCount: favCount,
+          combines: combinesVivants(ref.watch(combinesPubliesProvider).valueOrNull),
+          montante: montantesVivantes(ref.watch(montantesProvider).valueOrNull),
           onTab: (t) {
             HapticFeedback.selectionClick();
             setState(() => _tab = t);
@@ -293,6 +318,12 @@ class _PronosticsPageState extends ConsumerState<PronosticsPage> {
             error: (e, _) {
               // /favorites exige juste une connexion (pas de Premium) — 401 seul à gérer.
               final status = e is DioException ? e.response?.statusCode : null;
+              // Les équipes choisies au premier lancement se lisent sans compte.
+              if (status == 401 && favState.equipes.isNotEmpty) {
+                return _FavoritesView(
+                  favMatches: const [], favState: favState, isPremium: isPremium, recommandes: const [],
+                  onToggleLeague: (l) => ref.read(favorisProvider.notifier).basculerLigue(l));
+              }
               if (status == 401) {
                 return _AuthGateView(
                   icon:        Icons.login_rounded,
@@ -505,8 +536,10 @@ class _PronosticsPageState extends ConsumerState<PronosticsPage> {
 
                 return RefreshIndicator(
                   color: AppColors.primary,
-                  onRefresh: () async =>
-                      ref.read(matchesPaginatedProvider.notifier).refresh(),
+                  onRefresh: () async {
+                    _relireSections();
+                    ref.read(matchesPaginatedProvider.notifier).refresh();
+                  },
                   child: Builder(builder: (context) {
                     // Liste paresseuse.
                     //
@@ -1655,11 +1688,16 @@ class _FilterChip extends StatelessWidget {
 class _TabToggle extends StatelessWidget {
   final _PronosticsTab tab;
   final int favCount;
+  /// Masqués quand il n'y a rien à y voir (`delaiSectionVivante`) — sauf
+  /// l'onglet ouvert, qu'un lien peut demander.
+  final bool combines, montante;
   final void Function(_PronosticsTab) onTab;
 
   const _TabToggle({
     required this.tab,
     required this.favCount,
+    required this.combines,
+    required this.montante,
     required this.onTab,
   });
 
@@ -1693,22 +1731,26 @@ class _TabToggle extends StatelessWidget {
             badge:  favCount > 0 ? '$favCount' : null,
             onTap:  () => onTab(_PronosticsTab.favorites),
           ),
-          const SizedBox(width: 8),
-          _Tab(
-            key:    const Key('onglet-combines'),
-            label:  tr(context, "Combinés"),
-            icon:   Icons.receipt_long_rounded,
-            active: tab == _PronosticsTab.combines,
-            onTap:  () => onTab(_PronosticsTab.combines),
-          ),
-          const SizedBox(width: 8),
-          _Tab(
-            key:    const Key('onglet-montante'),
-            label:  tr(context, "Montante"),
-            icon:   Icons.trending_up_rounded,
-            active: tab == _PronosticsTab.montante,
-            onTap:  () => onTab(_PronosticsTab.montante),
-          ),
+          if (combines || tab == _PronosticsTab.combines) ...[
+            const SizedBox(width: 8),
+            _Tab(
+              key:    const Key('onglet-combines'),
+              label:  tr(context, "Combinés"),
+              icon:   Icons.receipt_long_rounded,
+              active: tab == _PronosticsTab.combines,
+              onTap:  () => onTab(_PronosticsTab.combines),
+            ),
+          ],
+          if (montante || tab == _PronosticsTab.montante) ...[
+            const SizedBox(width: 8),
+            _Tab(
+              key:    const Key('onglet-montante'),
+              label:  tr(context, "Montante"),
+              icon:   Icons.trending_up_rounded,
+              active: tab == _PronosticsTab.montante,
+              onTap:  () => onTab(_PronosticsTab.montante),
+            ),
+          ],
         ]),
       ),
     );

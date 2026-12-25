@@ -116,6 +116,24 @@ class CombinePublie {
   bool get regle => etat == 'gagne' || etat == 'perdu' || etat == 'rembourse';
 }
 
+/// Une section sans rien de neuf depuis ce délai disparaît de Pronos et de
+/// l'accueil (25 décembre 2026) : un onglet « Aucun combiné pour l'instant »,
+/// ou arrêté depuis dix jours, donnait l'impression d'une application
+/// abandonnée. Elle revient dès la publication suivante.
+const delaiSectionVivante = Duration(days: 7);
+
+/// À jouer, ou joué il y a moins de [delaiSectionVivante].
+bool combineRecent(CombinePublie c, {DateTime? maintenant}) {
+  final debut = c.premierCoupEnvoi;
+  if (c.aVenir || debut == null) return !c.regle;
+  return debut.isAfter((maintenant ?? DateTime.now()).subtract(delaiSectionVivante));
+}
+
+/// L'onglet « Combinés » a-t-il quelque chose à montrer ? Non tant que la
+/// réponse n'est pas arrivée : un onglet qui apparaît vaut mieux qu'un
+/// onglet qui disparaît sous le doigt.
+bool combinesVivants(List<CombinePublie>? combines) => combines?.any(combineRecent) ?? false;
+
 /// Relu quand le compte change : le code n'arrive qu'à un abonné.
 final combinesPubliesProvider = FutureProvider<List<CombinePublie>>((ref) async {
   ref.watch(authProvider.select((s) => s is AuthAuthenticated ? '${s.user.id}:${s.user.isPremium}' : ''));

@@ -6,8 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import '../../../../core/router/app_router.dart' show onboardingDoneProvider;
 import '../../../../core/theme/app_theme.dart';
 import 'package:pronowin/core/config/sans_pari.dart';
 
@@ -188,12 +186,11 @@ final _slidesSansPari = [
       ),
 ];
 
+/// La présentation de l'application, ouverte depuis les paramètres (7 novembre
+/// 2026). Le premier lancement a la sienne, plus courte, depuis le 25 décembre
+/// (`premier_lancement_page.dart`).
 class OnboardingPage extends ConsumerStatefulWidget {
-  /// Rouverte depuis les paramètres (« Présentation de l'application », 7
-  /// novembre 2026) : la fin ramène en arrière, sans toucher au premier
-  /// lancement.
-  final bool revoir;
-  const OnboardingPage({super.key, this.revoir = false});
+  const OnboardingPage({super.key});
 
   @override
   ConsumerState<OnboardingPage> createState() => _OnboardingPageState();
@@ -222,17 +219,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     _finish();
   }
 
-  Future<void> _finish() async {
-    if (widget.revoir) {
-      context.canPop() ? context.pop() : context.go('/parametres');
-      return;
-    }
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('onboarding_done', true);
-    if (!mounted) return;
-    ref.read(onboardingDoneProvider.notifier).state = true;
-    context.go('/home');
-  }
+  void _finish() => context.canPop() ? context.pop() : context.go('/parametres');
 
   @override
   Widget build(BuildContext context) {

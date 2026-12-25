@@ -13,6 +13,8 @@ import '../../../core/theme/app_theme.dart';
 /// définitif — iOS ne repose jamais la question — et plus aucune alerte de
 /// but n'arrive. Désormais la question vient au moment où elle a un sens :
 ///
+/// * au premier lancement, une fois les équipes choisies
+///   (`premier_lancement_page.dart`) ;
 /// * au premier match suivi (`suivre_match.dart`) ;
 /// * depuis Paramètres > Notifications ;
 /// * sinon, une fois, à la deuxième ouverture de l'accueil au moins — pour
@@ -36,7 +38,7 @@ class DemandeNotifications {
     final etat = await ReglagesSysteme.lireEtat();
     if (etat == EtatNotifications.autorisees) return true;
     if (etat != EtatNotifications.aDemander || !context.mounted) return false;
-    await _noterProposee();
+    await noterProposee();
     if (!context.mounted) return false;
     final oui = await showModalBottomSheet<bool>(
       context: context,
@@ -83,7 +85,8 @@ class DemandeNotifications {
     return DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(derniere)) >= delaiEntrePropositions;
   }
 
-  static Future<void> _noterProposee() async {
+  /// L'explication vient d'être montrée : elle ne revient pas tout de suite.
+  static Future<void> noterProposee() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt(_cleProposee, DateTime.now().millisecondsSinceEpoch);

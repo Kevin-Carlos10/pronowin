@@ -47,6 +47,9 @@ import 'package:pronowin/core/config/sans_pari.dart';
 import '../../../../shared/widgets/code_promo.dart';
 import '../../../pronostics/presentation/widgets/minute_direct.dart';
 import '../../../pronostics/presentation/widgets/pastille_autres_pronostics.dart';
+import '../../../pronostics/presentation/widgets/equipes_suivies.dart' show matchsEquipesSuiviesProvider;
+import '../../../pronostics/presentation/widgets/ligne_match_compacte.dart';
+import '../../../pronostics/presentation/providers/pronostics_provider.dart' show rechercheMatchsProvider;
 import '../../../competitions/competitions.dart';
 import '../../../notifications/presentation/demande_notifications.dart';
 
@@ -261,6 +264,8 @@ class _AccueilPageState extends ConsumerState<AccueilPage>
         // Les matchs suivis, seulement quand il y en a : sinon le bloc reste
         // vide, et sa réponse ne change rien à l'écran.
         dejaSuivis ? ref.watch(favoritesListProvider) : null,
+        // De même pour les matchs des équipes suivies.
+        (favoris.valueOrNull?.equipes.isNotEmpty ?? false) ? ref.watch(matchsEquipesSuiviesProvider) : null,
         // La bande de preuve, réservée aux abonnés.
         isPremium ? ref.watch(performance30Provider) : null,
       ]);
@@ -280,6 +285,7 @@ class _AccueilPageState extends ConsumerState<AccueilPage>
           ref.invalidate(currentSubscriptionProvider);
           ref.invalidate(combinesPubliesProvider);
           ref.invalidate(montantesProvider);
+          ref.invalidate(rechercheMatchsProvider);
           // L'indicateur reste affiché jusqu'au retour des données, au lieu
           // de se refermer avant la première réponse.
           await attendreChargements([
@@ -327,6 +333,10 @@ class _AccueilPageState extends ConsumerState<AccueilPage>
               padding: EdgeInsets.fromLTRB(margeEcran, 0, margeEcran, bottomNavSpace(context)),
               sliver: SliverList(
                 delegate: SliverChildListDelegate([
+
+                  // ─── MES ÉQUIPES (25 décembre 2026) ────────────────────────
+                  // Ce qu'on a choisi au premier lancement passe avant tout.
+                  const _MesEquipes(),
 
                   // ─── PREUVE & BILAN D'HIER ────────────────────────────────
                   // Avant de proposer quoi que ce soit, montrer ce que valent

@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart';
 /// téléphone, ni montant. Des méthodes, des sources, des notes de confiance,
 /// des booléens.
 ///
+/// Premier lancement : `equipes_choisies` → `alertes_premier_lancement`.
 /// Entonnoir : `login` / `inscription` → `paywall_vu` → `methode_choisie` →
 /// `preuve_envoyee` ou `achat_store_lance` → `premium_active`.
 /// Usage : `pronostic_ouvert`, `pari_enregistre`, `mise_confirmee`,
@@ -41,6 +42,14 @@ class AnalyseUsage {
   /// Session ouverte. [methode] : `email` ou `google`.
   static Future<void> connexion({required String methode, required bool nouveauCompte}) =>
       _envoyer(nouveauCompte ? 'inscription' : 'login', {'methode': methode});
+
+  /// Premier lancement : combien d'équipes choisies — 0, l'étape est passée.
+  static Future<void> equipesChoisies(int nombre) =>
+      _envoyer('equipes_choisies', {'nombre': nombre});
+
+  /// Premier lancement : la réponse à la question du téléphone.
+  static Future<void> alertesPremierLancement(bool acceptees) =>
+      _envoyer('alertes_premier_lancement', {'acceptees': acceptees ? 1 : 0});
 
   /// L'écran d'abonnement s'affiche.
   static Future<void> paywallVu() => _envoyer('paywall_vu');

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pronowin/l10n/app_strings.dart';
+import 'package:pronowin/l10n/football_labels.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/team_logo_widget.dart';
@@ -31,14 +32,19 @@ const _maxMatchs = 12;
 ///
 /// Chaque équipe est cherchée par son nom (la recherche des matchs, côté
 /// serveur), puis seuls les matchs dont un écusson porte son identifiant sont
-/// gardés : « Bayern » ne ramène pas Bayern II.
+/// gardés : « Bayern » ne ramène pas Bayern II. Le serveur garde les
+/// sélections sous leur nom d'origine : « Côte d'Ivoire » n'y trouvait rien.
 final matchsEquipesSuiviesProvider = FutureProvider.autoDispose<List<MatchEntity>>((ref) async {
   final equipes = ref.watch(favorisProvider.select((f) => f.valueOrNull?.equipes ?? const <EquipeSuivie>[]));
   if (equipes.isEmpty) return const [];
   final maintenant = DateTime.now();
+  Object? echec;
   final listes = await Future.wait([
     for (final e in equipes)
-      ref.watch(rechercheMatchsProvider(e.nom).future).catchError((_) => const <MatchEntity>[]),
+      ref.watch(rechercheMatchsProvider(FootballLabels.country(e.nom, language: 'en')).future).catchError((Object e) {
+        echec = e;
+        return const <MatchEntity>[];
+      }),
   ]);
   final ids = {for (final e in equipes) e.id};
   final parId = <String, MatchEntity>{};
@@ -48,6 +54,8 @@ final matchsEquipesSuiviesProvider = FutureProvider.autoDispose<List<MatchEntity
         (m.matchDate.isAfter(maintenant.subtract(_fenetreAvant)) && m.matchDate.isBefore(maintenant.add(_fenetreApres)));
     if (concerne && dansFenetre) parId[m.id] = m;
   }
+  // Rien trouvé, mais tout n'a pas pu être lu : ce n'est pas « aucun match ».
+  if (parId.isEmpty && echec != null) throw echec!;
   final tries = parId.values.toList()..sort((a, b) {
     if (a.status == MatchStatus.live && b.status != MatchStatus.live) return -1;
     if (b.status == MatchStatus.live && a.status != MatchStatus.live) return 1;

@@ -90,7 +90,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final routeur = GoRouter(routes: [
       GoRoute(path: '/', builder: (_, _) => const Scaffold(body: Text('PARAMETRES'))),
-      GoRoute(path: '/presentation', builder: (_, _) => const OnboardingPage(revoir: true)),
+      GoRoute(path: '/presentation', builder: (_, _) => const OnboardingPage()),
     ]);
     await t.pumpWidget(ProviderScope(overrides: donneesCommunes(),
       child: MaterialApp.router(theme: AppTheme.dark, routerConfig: routeur)));

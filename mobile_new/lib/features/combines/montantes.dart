@@ -87,6 +87,14 @@ class Montante {
   PalierMontante? get palierEnJeu => paliers.where((p) => p.enJeu).firstOrNull;
 }
 
+/// Un palier à jouer ou joué il y a moins d'une semaine ; ou lancée, sans
+/// palier encore (voir [delaiSectionVivante]).
+bool montanteVivante(Montante m) =>
+    m.paliers.isEmpty ? m.enCours : m.paliers.any((p) => combineRecent(p.combine));
+
+/// L'onglet « Montante » a-t-il quelque chose à montrer ?
+bool montantesVivantes(List<Montante>? montantes) => montantes?.any(montanteVivante) ?? false;
+
 /// Relu quand le compte change : le code n'arrive qu'à un abonné.
 final montantesProvider = FutureProvider<List<Montante>>((ref) async {
   ref.watch(authProvider.select((s) => s is AuthAuthenticated ? '${s.user.id}:${s.user.isPremium}' : ''));
@@ -299,14 +307,15 @@ class _LignePalier extends StatelessWidget {
 
 // ─── La carte de l'accueil ───────────────────────────────────────────────────
 
-/// La montante en cours, sur l'accueil ; rien s'il n'y en a pas.
+/// La montante en cours, sur l'accueil ; rien s'il n'y en a pas, ou si elle
+/// n'a pas bougé depuis une semaine.
 class CarteMontanteAccueil extends ConsumerWidget {
   const CarteMontanteAccueil({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final montantes = ref.watch(montantesProvider).valueOrNull ?? const <Montante>[];
-    final m = montantes.where((x) => x.enCours).firstOrNull;
+    final m = montantes.where((x) => x.enCours && montanteVivante(x)).firstOrNull;
     if (m == null) return const SizedBox.shrink();
     final sansPari = ref.watch(sansPariProvider);
     final enJeu = m.palierEnJeu;
