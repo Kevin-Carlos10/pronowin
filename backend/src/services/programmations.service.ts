@@ -4,6 +4,7 @@ import { ErreurMetier } from '../utils/erreurs';
 import { journal } from '../utils/logger';
 import { cache, CACHE_KEYS } from './cache.service';
 import { CAMPAIGN_SEGMENTS, NotificationService } from './notification.service';
+import { annoncerPublication } from './annonces_groupees';
 import { PronosticsService, verifierCotePublication } from './pronostics.service';
 
 /**
@@ -184,10 +185,11 @@ async function publierPronostic(pronosticId: string, maintenant: Date): Promise<
     throw new Error(`${libelle} : le match a commencé, le pronostic reste en brouillon.`);
   }
   await new PronosticsService().togglePublish(p.id, true);
-  notifSvc().notifyPronosticPublished({
+  annoncerPublication({
     homeTeam: p.match.homeTeam, awayTeam: p.match.awayTeam, pronosticId: p.id,
-    predictionLabel: p.predictionLabel, isPremium: p.isPremium, matchStatus: p.match.status,
-  }).catch(() => {});
+    predictionLabel: p.predictionLabel, predictionLabelEn: p.predictionLabelEn,
+    isPremium: p.isPremium, matchStatus: p.match.status,
+  }, p.match.matchDate);
   cache.del('pronostics:');
   cache.del(CACHE_KEYS.publicStats);
   return `${libelle} : publié, membres prévenus.`;

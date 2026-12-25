@@ -15,6 +15,7 @@ import axios from 'axios';
 
 import authRoutes            from './routes/auth.routes';
 import { demarrerTaches, tachesDansLApi } from './taches';
+import { viderAnnonces } from './services/annonces_groupees';
 import pronosticsRoutes      from './routes/pronostics.routes';
 import combinesRoutes        from './routes/combines.routes';
 import montantesRoutes       from './routes/montantes.routes';
@@ -330,8 +331,10 @@ function arreter(signal: string) {
   arreterTaches?.();
   const limite = setTimeout(() => process.exit(0), 8000);
   limite.unref();
+  // Les annonces qui attendaient d'être groupées partent avant la fermeture.
+  const annonces = viderAnnonces().catch(() => {});
   serveur.close(() => {
-    prisma.$disconnect().finally(() => process.exit(0));
+    annonces.finally(() => prisma.$disconnect().finally(() => process.exit(0)));
   });
 }
 process.on('SIGTERM', () => arreter('SIGTERM'));

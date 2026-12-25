@@ -22,8 +22,8 @@ import {
   releverEvenements, releverScores,
   _oublierEtatsDuDirect, _oublierScoresDuDirect, type EvenementsDirect, type Score,
 } from './alertes_direct';
-import { suiveursDuMatch, suiveursEquipesLigues, type CategorieAlerte } from './suiveurs_match';
-import { rencontre } from '../utils/noms_equipes';
+import { suiveursDuMatch, suiveursParLien, type CategorieAlerte } from './suiveurs_match';
+import { annoncerDebutLigue, annoncerFinLigue, annoncerResultat, messageCoupEnvoi } from './annonces_groupees';
 import { messageFinDeMatch, regroupementFinDeMatch, type Issue } from './fin_de_match';
 import { pourcentageConfiance, pourcentageDepuisNiveau } from '../utils/confiance';
 
@@ -178,18 +178,18 @@ export class PronosticsService {
       include: { pronostic: true },
     });
 
-    let notified = 0;
-    for (const m of matches) {
-      try {
-        await notifSvc.notifyMatchSoon(m.homeTeam, m.awayTeam, m.pronostic!.id, m.id);
-        await prisma.match.update({ where: { id: m.id }, data: { alertSent: true } });
-        notified++;
-      } catch (err: any) {
-        journal.error(`[MatchSoon] Erreur notif ${m.homeTeam} vs ${m.awayTeam}:`, err.message);
-      }
+    if (!matches.length) return { notified: 0 };
+    // Un message pour tous les matchs de l'heure qui vient ; un par match ne
+    // part plus qu'à ceux qui le suivent (25 décembre 2026).
+    try {
+      await notifSvc.notifyMatchesSoon(matches.map(m => ({
+        homeTeam: m.homeTeam, awayTeam: m.awayTeam, pronosticId: m.pronostic!.id, matchId: m.id })));
+      await prisma.match.updateMany({ where: { id: { in: matches.map(m => m.id) } }, data: { alertSent: true } });
+      return { notified: matches.length };
+    } catch (err: any) {
+      journal.error('[MatchSoon] Erreur notif :', err.message);
+      return { notified: 0 };
     }
-
-    return { notified };
   }
 
 
@@ -655,6 +655,16 @@ export class PronosticsService {
     const parCategorie = new Map<CategorieAlerte, Set<string>>();
     // Avec ceux qui suivent l'une des équipes ou la ligue (15 novembre 2026).
     for (const c of categories) parCategorie.set(c, new Set(await suiveursDuMatch(match.id, prono?.id ?? null, c, match)));
+    // Qui n'a que la ligue en commun avec ce match reçoit les coups d'envoi
+    // d'une même heure en un seul message (annonces_groupees.ts).
+    const parLigueSeule = new Set<string>();
+    if (annoncerCoupEnvoi) {
+      const { parLigue } = await suiveursParLien(match, 'coup_envoi');
+      if (parLigue.length) {
+        const dePlusPres = new Set(await suiveursDuMatch(match.id, prono?.id ?? null));
+        for (const u of parLigue) if (!dePlusPres.has(u)) parLigueSeule.add(u);
+      }
+    }
     // Chacun reçoit ses alertes dans l'ordre où elles se sont produites.
     const destinataires = [...new Set([...parCategorie.values()].flatMap(s => [...s]))];
     const veut = (userId: string, c: CategorieAlerte) => parCategorie.get(c)?.has(userId) ?? false;
@@ -662,11 +672,10 @@ export class PronosticsService {
     const data = { deep_link: `/pronostics/${prono?.id ?? match.id}`, match_id: match.id };
     for (const userId of destinataires) {
       if (annoncerCoupEnvoi && veut(userId, 'coup_envoi')) {
-        notifSvc.sendToUser(userId, {
-          title: 'Match en direct !',
-          body:  `${rencontre(match.homeTeam, match.awayTeam)} vient de commencer.`,
-          data:  { type: 'match_live', ...data },
-        }, 'match').catch((err: any) => journal.error('[PronoSvc]', err.message));
+        const debut = { matchId: match.id, homeTeam: match.homeTeam, awayTeam: match.awayTeam, lien: data.deep_link };
+        if (parLigueSeule.has(userId)) annoncerDebutLigue(userId, debut);
+        else notifSvc.sendToUser(userId, messageCoupEnvoi(debut), 'match')
+          .catch((err: any) => journal.error('[PronoSvc]', err.message));
       }
       for (const { fr, en, categorie, image } of messages) {
         if (!veut(userId, categorie)) continue;
@@ -873,9 +882,10 @@ export class PronosticsService {
         ? new Set((await prisma.userFavoriteMatch.findMany({ where: { matchId: match.id }, select: { userId: true } }))
             .map(f => f.userId))
         : new Set<string>();
-      const parSuivi = mappedStatus === 'FINISHED'
-        ? (await suiveursEquipesLigues(match, 'fin_de_match')).filter(u => !suivisDuMatch.has(u))
-        : [];
+      const lies = mappedStatus === 'FINISHED'
+        ? await suiveursParLien(match, 'fin_de_match') : { parEquipe: [], parLigue: [] };
+      const parSuivi = lies.parEquipe.filter(u => !suivisDuMatch.has(u));
+      const parLigueSeule = lies.parLigue.filter(u => !suivisDuMatch.has(u));
 
       // 3. Si le match est TERMINÉ → calculer le résultat du pronostic
       if (mappedStatus === 'FINISHED' && homeScore !== null && awayScore !== null) {
@@ -916,7 +926,7 @@ export class PronosticsService {
 
         // L'annonce à tous : une par match, celle du pronostic principal.
         if (reglePrincipal) {
-          notifSvc.notifyMatchResult({
+          annoncerResultat({
             homeTeam:    match.homeTeam,
             awayTeam:    match.awayTeam,
             homeScore,
@@ -924,13 +934,13 @@ export class PronosticsService {
             result:      reglePrincipal.result,
             pronosticId: reglePrincipal.prono.id,
             matchId:     match.id,
-          }).catch((err: any) => journal.error("[PronoSvc]", err.message));
+          });
         }
 
         // Puis un message par personne : qui suit le match lit le pronostic et
-        // les autres pronostics ; qui suit l'une des équipes ou la ligue, le
-        // résultat et le score.
-        if (favorites.length > 0 || parSuivi.length > 0) {
+        // les autres pronostics ; qui suit l'une des équipes, le résultat et le
+        // score ; qui ne suit que la ligue, les scores de la même heure ensemble.
+        if (favorites.length > 0 || parSuivi.length > 0 || parLigueSeule.length > 0) {
           const base = {
             matchId: match.id, homeTeam: match.homeTeam, awayTeam: match.awayTeam, homeScore, awayScore,
             principal: prono && issuePrincipal ? {
@@ -945,6 +955,7 @@ export class PronosticsService {
           }, 'match').catch((err: any) => journal.error("[PronoSvc]", err.message));
           for (const fav of favorites) envoyer(fav.userId, true);
           for (const userId of parSuivi) envoyer(userId, false);
+          for (const userId of parLigueSeule) annoncerFinLigue(userId, { ...base, avecPronostic: false });
         }
       }
     }
@@ -992,7 +1003,7 @@ export class PronosticsService {
         // le message personnel de ceux qui suivent le match, ses équipes ou
         // sa ligue — même regroupement : il remplace leur « Fin de match ».
         if (prono.principalMatchId === prono.match.id) {
-          notifSvc.notifyMatchResult({
+          annoncerResultat({
             homeTeam:    prono.match.homeTeam,
             awayTeam:    prono.match.awayTeam,
             homeScore:   homeScore!,
@@ -1000,14 +1011,15 @@ export class PronosticsService {
             result,
             pronosticId: prono.id,
             matchId:     prono.match.id,
-          }).catch((err: any) => journal.error("[PronoSvc]", err.message));
+          });
           const [suiveurs, fans] = await Promise.all([
             prisma.userFavoriteMatch.findMany({
               where: { matchId: prono.match.id, alertes: { has: 'fin_de_match' } }, select: { userId: true } }),
             prisma.userFavoriteMatch.findMany({ where: { matchId: prono.match.id }, select: { userId: true } })
               .then(async (tous) => {
                 const suivent = new Set(tous.map(f => f.userId));
-                return (await suiveursEquipesLigues(prono.match, 'fin_de_match')).filter(u => !suivent.has(u));
+                const { parEquipe, parLigue } = await suiveursParLien(prono.match, 'fin_de_match');
+                return { equipe: parEquipe.filter(u => !suivent.has(u)), ligue: parLigue.filter(u => !suivent.has(u)) };
               }),
           ]);
           const base = {
@@ -1020,7 +1032,8 @@ export class PronosticsService {
             regroupement: regroupementFinDeMatch(prono.match.id),
           }, 'match').catch((err: any) => journal.error("[PronoSvc]", err.message));
           for (const f of suiveurs) envoyer(f.userId, true);
-          for (const u of fans) envoyer(u, false);
+          for (const u of fans.equipe) envoyer(u, false);
+          for (const u of fans.ligue) annoncerFinLigue(u, { ...base, avecPronostic: false });
         }
       }
     }

@@ -5,7 +5,7 @@ import { bilingual, forLanguage, BilingualPayload } from '../i18n/notifications'
 ﻿
 import { prisma } from '../lib/prisma';
 import { journal } from '../utils/logger';
-import { rencontre, traduireEquipes } from '../utils/noms_equipes';
+import { enumerer, rencontre, traduireEquipes } from '../utils/noms_equipes';
 import { harmoniserNotification } from '../utils/notifications_anciennes';
 
 // Topics FCM — correspondent aux préférences utilisateur côté Flutter
@@ -611,18 +611,34 @@ export class NotificationService {
     }, 'referral');
   }
 
-  /** Notif match → topic global + topic par match (favoris) */
-  async notifyMatchSoon(homeTeam: string, awayTeam: string, pronosticId: string, matchId?: string) {
-    const payload = {
+  /**
+   * Les matchs de l'heure qui vient : un seul message à tous, et un par match
+   * au topic de ceux qui le suivent. Seul, un match garde son message.
+   */
+  async notifyMatchesSoon(matchs: Array<{ homeTeam: string; awayTeam: string; pronosticId: string; matchId: string }>) {
+    const seul = (m: (typeof matchs)[number]) => ({
       title: 'Match dans 1 heure !',
       titleEn: 'Match starts in 1 hour!',
-      bodyEn: `${country(homeTeam, 'en')} vs ${country(awayTeam, 'en')} — Read our prediction now.`,
-      body:  `${rencontre(homeTeam, awayTeam)} — Consultez notre pronostic maintenant.`,
-      data:  { deep_link: `/pronostics/${pronosticId}`, type: 'match' },
+      bodyEn: `${country(m.homeTeam, 'en')} vs ${country(m.awayTeam, 'en')} — Read our prediction now.`,
+      body:  `${rencontre(m.homeTeam, m.awayTeam)} — Consultez notre pronostic maintenant.`,
+      data:  { deep_link: `/pronostics/${m.pronosticId}`, type: 'match' },
+    });
+    const n = matchs.length;
+    const liste = (langue: 'fr' | 'en') => enumerer(matchs.map(m => langue === 'fr' ? rencontre(m.homeTeam, m.awayTeam)
+      : `${country(m.homeTeam, 'en')} vs ${country(m.awayTeam, 'en')}`), langue);
+    const aTous = n === 1 ? seul(matchs[0]) : {
+      title:   `${n} matchs dans 1 heure !`,
+      titleEn: `${n} matches start in 1 hour!`,
+      body:    `${liste('fr')} — Consultez nos pronostics.`,
+      bodyEn:  `${liste('en')} — Read our predictions.`,
+      data:    { deep_link: '/pronostics', type: 'match' },
     };
-    const sends = [this.sendToTopic(FCM_TOPICS.match, payload)];
-    if (matchId) sends.push(this.sendToTopic(`match_${matchId}`, payload));
-    return Promise.all(sends);
+    return Promise.all([
+      // Même regroupement : le téléphone de qui suit ce seul match n'en garde
+      // qu'un sur les deux.
+      this.sendToTopic(FCM_TOPICS.match, aTous, n === 1 ? `bientot-${matchs[0].matchId}` : null),
+      ...matchs.map(m => this.sendToTopic(`match_${m.matchId}`, seul(m), `bientot-${m.matchId}`)),
+    ]);
   }
 
   /** Notif nouveau pronostic publié → topic match (tous abonnés aux alertes matchs) */

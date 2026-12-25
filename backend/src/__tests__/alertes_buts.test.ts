@@ -7,6 +7,7 @@
  */
 import { messageDeBut, releverScores, _oublierScoresDuDirect } from '../services/alertes_direct';
 import type { AFFixture } from '../services/api_football.service';
+import { viderAnnonces } from '../services/annonces_groupees';
 
 const T0 = Date.UTC(2026, 9, 18, 15, 0, 0);
 
@@ -188,12 +189,18 @@ describe('dans la synchronisation des scores', () => {
     jest.spyOn(prisma.userEquipeSuivie, 'findMany').mockResolvedValue([{ userId: 'fan', user: { notificationPrefs: null } }] as any);
     jest.spyOn(prisma.userLigueSuivie, 'findMany').mockResolvedValue([{ userId: 'habitue', user: { notificationPrefs: null } }] as any);
     await cycle([rencontre(1, 0, 0, { elapsed: 1 })]);
-    expect(envois.filter(e => e.data.type === 'match_live').map(e => e.userId).sort())
-      .toEqual(['fan', 'habitue', 'u1', 'u2', 'u3']);
+    const live = () => envois.filter(e => e.data.type === 'match_live').map(e => e.userId).sort();
+    // Le suiveur de la ligue attend les autres matchs de l'heure (25 décembre
+    // 2026) ; tous les autres sont prévenus tout de suite.
+    expect(live()).toEqual(['fan', 'u1', 'u2', 'u3']);
+    await viderAnnonces();
+    expect(live()).toEqual(['fan', 'habitue', 'u1', 'u2', 'u3']);
     await cycle([rencontre(1, 1, 0, { elapsed: 24, buts: [[23, 'dom', 'Normal Goal']] })]);
     expect(buts().map(e => e.userId).sort()).toEqual(['fan', 'u1', 'u2', 'u3']);
     // Le résultat, aux deux ; le favori u1 garde son message habituel.
     await cycle([rencontre(1, 1, 0, { elapsed: 90, statut: 'FT', buts: [[23, 'dom', 'Normal Goal']] })]);
+    expect(envois.filter(e => e.data.type === 'match_finished').map(e => e.userId).sort()).toEqual(['fan', 'u1', 'u2']);
+    await viderAnnonces();
     const fins = envois.filter(e => e.data.type === 'match_finished');
     expect(fins.map(e => e.userId).sort()).toEqual(['fan', 'habitue', 'u1', 'u2']);
     expect(fins.find(e => e.userId === 'habitue')).toMatchObject({
@@ -255,7 +262,10 @@ describe('dans la synchronisation des scores', () => {
     // Le fan lit le résultat et le score, sans le pronostic.
     expect(fins.find(e => e.userId === 'fan')).toMatchObject({
       title: 'Pronostic gagnant !', body: 'Arsenal 1-0 Chelsea', regroupement: 'fin-m1' });
-    // L'annonce générale : une seule, pour le principal, même regroupement.
+    // L'annonce générale : une seule, pour le principal, même regroupement ;
+    // elle attend les autres matchs qui finissent (25 décembre 2026).
+    expect(annonces).toHaveLength(0);
+    await viderAnnonces();
     expect(annonces).toHaveLength(1);
     expect(annonces[0]).toMatchObject({ title: 'Pronostic gagnant !', regroupement: 'fin-m1',
       data: { deep_link: '/pronostics/p1' } });

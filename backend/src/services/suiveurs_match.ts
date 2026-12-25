@@ -76,12 +76,24 @@ export const ALERTES_EQUIPE_SUIVIE: readonly CategorieAlerte[] = ['coup_envoi', 
 export const ALERTES_LIGUE_SUIVIE: readonly CategorieAlerte[] = ['coup_envoi', 'fin_de_match'];
 
 export async function suiveursEquipesLigues(contexte: ContexteSuivi, categorie: CategorieAlerte): Promise<string[]> {
+  const { parEquipe, parLigue } = await suiveursParLien(contexte, categorie);
+  return [...new Set([...parEquipe, ...parLigue])];
+}
+
+/**
+ * Les mêmes, séparés : qui suit l'une des équipes, et qui ne suit que la
+ * ligue. Ces derniers reçoivent les matchs d'une même heure en un message
+ * (annonces_groupees.ts, 25 décembre 2026).
+ */
+export async function suiveursParLien(
+  contexte: ContexteSuivi, categorie: CategorieAlerte,
+): Promise<{ parEquipe: string[]; parLigue: string[] }> {
   const equipes = [...new Set([contexte.homeTeamLogo, contexte.awayTeamLogo]
     .map(idEquipeDepuisLogo).filter((id): id is number => id !== null))];
   const parEquipe = ALERTES_EQUIPE_SUIVIE.includes(categorie) && equipes.length > 0;
   const ligue = contexte.league?.trim() ?? '';
   const parLigue = ALERTES_LIGUE_SUIVIE.includes(categorie) && ligue.length > 0;
-  if (!parEquipe && !parLigue) return [];
+  if (!parEquipe && !parLigue) return { parEquipe: [], parLigue: [] };
   // Un compte supprimé garde sa ligne, anonymisée : rien ne lui part.
   const actif = { deletedAt: null };
   const avecPrefs = { userId: true, user: { select: { notificationPrefs: true } } } as const;
@@ -93,10 +105,10 @@ export async function suiveursEquipesLigues(contexte: ContexteSuivi, categorie: 
       ? prisma.userLigueSuivie.findMany({ where: { ligue, user: actif }, select: avecPrefs })
       : Promise.resolve([]),
   ]);
-  return [...new Set([
-    ...fans.filter(f => isNotifEnabled(f.user.notificationPrefs, 'equipes_suivies')).map(f => f.userId),
-    ...habitues.filter(h => isNotifEnabled(h.user.notificationPrefs, 'ligues_suivies')).map(h => h.userId),
-  ])];
+  const deLEquipe = [...new Set(
+    fans.filter(f => isNotifEnabled(f.user.notificationPrefs, 'equipes_suivies')).map(f => f.userId))];
+  const deLaLigue = habitues.filter(h => isNotifEnabled(h.user.notificationPrefs, 'ligues_suivies')).map(h => h.userId);
+  return { parEquipe: deLEquipe, parLigue: [...new Set(deLaLigue)].filter(u => !deLEquipe.includes(u)) };
 }
 
 /** Une équipe suivie, au format de l'application. */

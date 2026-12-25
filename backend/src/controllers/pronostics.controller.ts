@@ -5,7 +5,7 @@ import { estVerrouille } from '../services/verrou_pronostic';
 import { AdminRequest } from '../middleware/admin.middleware';
 import { PronosticsService } from '../services/pronostics.service';
 import { FootballDataService } from '../services/football_data.service';
-import { NotificationService } from '../services/notification.service';
+import { annoncerPublication } from '../services/annonces_groupees';
 import { cache, CACHE_KEYS, CACHE_TTL } from '../services/cache.service';
 import { analyzePronostic, explicationSansCotes } from '../services/ai_prediction.service';
 import { buildUserProfile, getPersonalizedPronostics } from '../services/personalized_ai.service';
@@ -29,7 +29,6 @@ import {
 
 const svc      = new PronosticsService();
 const fdSvc    = new FootballDataService();
-const notifSvc = new NotificationService();
 
 /**
  * Statut premium effectif d'un utilisateur.
@@ -599,7 +598,7 @@ export const upsertPronostic = async (req: AdminRequest, res: Response) => {
     if (publish && !dejaPublie) {
       const match = await prisma.match.findUnique({ where: { id: b.match_id } });
       if (match) {
-        notifSvc.notifyPronosticPublished({
+        annoncerPublication({
           homeTeam:        match.homeTeam,
           awayTeam:        match.awayTeam,
           pronosticId:     p.id,
@@ -607,7 +606,7 @@ export const upsertPronostic = async (req: AdminRequest, res: Response) => {
           predictionLabelEn: p.predictionLabelEn,
           isPremium:       b.is_premium === true || b.is_premium === 'true',
           matchStatus:     match.status,
-        }).catch(() => {});
+        }, match.matchDate);
       }
     }
     cache.del('pronostics:');
@@ -647,7 +646,7 @@ export const togglePublish = async (req: AdminRequest, res: Response) => {
         include: { match: true },
       });
       if (prono) {
-        notifSvc.notifyPronosticPublished({
+        annoncerPublication({
           homeTeam:        prono.match.homeTeam,
           awayTeam:        prono.match.awayTeam,
           pronosticId:     prono.id,
@@ -655,7 +654,7 @@ export const togglePublish = async (req: AdminRequest, res: Response) => {
           predictionLabelEn: prono.predictionLabelEn,
           isPremium:       prono.isPremium,
           matchStatus:     prono.match.status,
-        }).catch(() => {});
+        }, prono.match.matchDate);
       }
     }
     // Invalider le cache des pronostics après publication/dépublication

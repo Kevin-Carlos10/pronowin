@@ -23,6 +23,7 @@ import {
   programmerNotification, programmerPublication, annulerProgrammation, executerProgrammationsEchues,
   listerProgrammations,
 } from '../services/programmations.service';
+import { viderAnnonces } from '../services/annonces_groupees';
 import { exigenceDe } from '../utils/permissions_admin';
 import { BASE_LOCALE, decrireSurBaseLocale } from './aides/base_locale';
 
@@ -107,6 +108,8 @@ decrireSurBaseLocale('publication programmée', () => {
     const heure = dans(61);
     await Promise.all([executerProgrammationsEchues(heure), executerProgrammationsEchues(heure)]);
     expect((await prisma.pronostic.findUnique({ where: { id: p.id } }))!.isPublished).toBe(true);
+    // L'annonce attend les publications suivantes (annonces_groupees.ts).
+    await viderAnnonces();
     expect(annonces.filter((a) => a.pronosticId === p.id)).toHaveLength(1);
     const fait = await prisma.programmation.findUnique({ where: { id: prog.id } });
     expect(fait).toMatchObject({ statut: 'executee' });

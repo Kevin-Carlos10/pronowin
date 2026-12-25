@@ -28,6 +28,14 @@ export function rencontre(domicile: string | null | undefined, exterieur: string
   return `${nomEquipe(domicile)} – ${nomEquipe(exterieur)}`;
 }
 
+/** « A – B, C – D, E – F et 4 autres » : trois noms au plus, puis le compte. */
+export function enumerer(noms: string[], langue: 'fr' | 'en'): string {
+  const reste = noms.length - 3;
+  if (reste <= 0) return noms.join(', ');
+  const suite = langue === 'fr' ? ` et ${reste} autre${reste > 1 ? 's' : ''}` : ` and ${reste} more`;
+  return noms.slice(0, 3).join(', ') + suite;
+}
+
 /**
  * Traduit, dans un libellé de pronostic (« Norway gagne »), le nom anglais
  * des équipes du match — et d'elles seules : traduire tous les pays connus
