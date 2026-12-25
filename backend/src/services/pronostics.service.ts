@@ -23,7 +23,8 @@ import {
   _oublierEtatsDuDirect, _oublierScoresDuDirect, type EvenementsDirect, type Score,
 } from './alertes_direct';
 import { suiveursDuMatch, suiveursParLien, type CategorieAlerte } from './suiveurs_match';
-import { annoncerDebutLigue, annoncerFinLigue, annoncerResultat, messageCoupEnvoi } from './annonces_groupees';
+import { annoncerFinLigue, annoncerResultat } from './annonces_groupees';
+import { rencontre } from '../utils/noms_equipes';
 import { messageFinDeMatch, regroupementFinDeMatch, type Issue } from './fin_de_match';
 import { pourcentageConfiance, pourcentageDepuisNiveau } from '../utils/confiance';
 
@@ -653,18 +654,8 @@ export class PronosticsService {
     const categories = [...new Set<CategorieAlerte>([
       ...(annoncerCoupEnvoi ? ['coup_envoi' as const] : []), ...messages.map(m => m.categorie)])];
     const parCategorie = new Map<CategorieAlerte, Set<string>>();
-    // Avec ceux qui suivent l'une des équipes ou la ligue (15 novembre 2026).
+    // Avec ceux qui suivent l'une des équipes (15 novembre 2026).
     for (const c of categories) parCategorie.set(c, new Set(await suiveursDuMatch(match.id, prono?.id ?? null, c, match)));
-    // Qui n'a que la ligue en commun avec ce match reçoit les coups d'envoi
-    // d'une même heure en un seul message (annonces_groupees.ts).
-    const parLigueSeule = new Set<string>();
-    if (annoncerCoupEnvoi) {
-      const { parLigue } = await suiveursParLien(match, 'coup_envoi');
-      if (parLigue.length) {
-        const dePlusPres = new Set(await suiveursDuMatch(match.id, prono?.id ?? null));
-        for (const u of parLigue) if (!dePlusPres.has(u)) parLigueSeule.add(u);
-      }
-    }
     // Chacun reçoit ses alertes dans l'ordre où elles se sont produites.
     const destinataires = [...new Set([...parCategorie.values()].flatMap(s => [...s]))];
     const veut = (userId: string, c: CategorieAlerte) => parCategorie.get(c)?.has(userId) ?? false;
@@ -672,10 +663,11 @@ export class PronosticsService {
     const data = { deep_link: `/pronostics/${prono?.id ?? match.id}`, match_id: match.id };
     for (const userId of destinataires) {
       if (annoncerCoupEnvoi && veut(userId, 'coup_envoi')) {
-        const debut = { matchId: match.id, homeTeam: match.homeTeam, awayTeam: match.awayTeam, lien: data.deep_link };
-        if (parLigueSeule.has(userId)) annoncerDebutLigue(userId, debut);
-        else notifSvc.sendToUser(userId, messageCoupEnvoi(debut), 'match')
-          .catch((err: any) => journal.error('[PronoSvc]', err.message));
+        notifSvc.sendToUser(userId, {
+          title: 'Match en direct !',
+          body:  `${rencontre(match.homeTeam, match.awayTeam)} vient de commencer.`,
+          data:  { type: 'match_live', ...data },
+        }, 'match').catch((err: any) => journal.error('[PronoSvc]', err.message));
       }
       for (const { fr, en, categorie, image } of messages) {
         if (!veut(userId, categorie)) continue;

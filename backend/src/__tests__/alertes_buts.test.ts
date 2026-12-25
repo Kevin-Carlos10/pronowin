@@ -183,18 +183,15 @@ describe('dans la synchronisation des scores', () => {
     expect(buts()[0].imageUrl).toBe('https://media.api-sports.io/football/teams/49.png');
   });
 
-  it("qui suit l'équipe reçoit ses buts ; qui suit la ligue, le coup d'envoi seulement (15 novembre 2026)", async () => {
+  it("qui suit l'équipe reçoit ses buts ; qui suit la ligue, le score final seulement (25 décembre 2026)", async () => {
     enBase = { ...enBase, status: 'SCHEDULED', league: 'Premier League',
       homeTeamLogo: 'https://media.api-sports.io/football/teams/42.png' };
     jest.spyOn(prisma.userEquipeSuivie, 'findMany').mockResolvedValue([{ userId: 'fan', user: { notificationPrefs: null } }] as any);
     jest.spyOn(prisma.userLigueSuivie, 'findMany').mockResolvedValue([{ userId: 'habitue', user: { notificationPrefs: null } }] as any);
     await cycle([rencontre(1, 0, 0, { elapsed: 1 })]);
     const live = () => envois.filter(e => e.data.type === 'match_live').map(e => e.userId).sort();
-    // Le suiveur de la ligue attend les autres matchs de l'heure (25 décembre
-    // 2026) ; tous les autres sont prévenus tout de suite.
-    expect(live()).toEqual(['fan', 'u1', 'u2', 'u3']);
     await viderAnnonces();
-    expect(live()).toEqual(['fan', 'habitue', 'u1', 'u2', 'u3']);
+    expect(live()).toEqual(['fan', 'u1', 'u2', 'u3']);
     await cycle([rencontre(1, 1, 0, { elapsed: 24, buts: [[23, 'dom', 'Normal Goal']] })]);
     expect(buts().map(e => e.userId).sort()).toEqual(['fan', 'u1', 'u2', 'u3']);
     // Le résultat, aux deux ; le favori u1 garde son message habituel.

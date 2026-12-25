@@ -1984,7 +1984,7 @@ const englishMessages = <String, String>{
   "Équipes et ligues suivies": "Followed teams and leagues",
   "Équipes suivies": "Followed teams",
   "Coup d'envoi, buts et résultat de leurs matchs": "Kick-off, goals and result of their matches",
-  "Coup d'envoi et résultat de leurs matchs": "Kick-off and result of their matches",
+  "Les scores finaux de leurs matchs, regroupés": "Final scores of their matches, grouped together",
   "Active d'abord les alertes matchs": "Turn on match alerts first",
   "Provisoire : les matchs en cours comptent au score du moment.": "Provisional: matches in progress count at their current score.",
   "Gagne {arg0} place(s)": "Up {arg0} place(s)",

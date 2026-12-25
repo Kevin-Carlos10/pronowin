@@ -31,18 +31,16 @@ describe('qui reçoit les alertes d\'une équipe ou d\'une ligue suivie', () => 
   });
   afterEach(() => jest.restoreAllMocks());
 
-  it('coup d\'envoi et résultat : équipes et ligue ; chacun peut couper les siennes', async () => {
-    for (const c of ['coup_envoi', 'fin_de_match'] as const) {
-      expect((await suiveursEquipesLigues(contexte, c)).sort()).toEqual(['u1', 'u2']);
-    }
+  it('le résultat : équipes et ligue ; chacun peut couper les siennes', async () => {
+    expect((await suiveursEquipesLigues(contexte, 'fin_de_match')).sort()).toEqual(['u1', 'u2']);
     // Les deux équipes du match, par l'identifiant de leur logo ; la ligue
     // par son nom ; jamais un compte supprimé.
     expect(equipes.mock.calls[0][0].where).toEqual({ equipeId: { in: [42, 49] }, user: { deletedAt: null } });
     expect(ligues.mock.calls[0][0].where).toEqual({ ligue: 'Premier League', user: { deletedAt: null } });
   });
 
-  it('les buts : l\'équipe suivie seulement — ceux de toute une ligue feraient trop', async () => {
-    expect(await suiveursEquipesLigues(contexte, 'buts')).toEqual(['u1']);
+  it('coup d\'envoi et buts : l\'équipe suivie seulement — ceux de toute une ligue feraient trop', async () => {
+    for (const c of ['coup_envoi', 'buts'] as const) expect(await suiveursEquipesLigues(contexte, c)).toEqual(['u1']);
     expect(ligues).not.toHaveBeenCalled();
   });
 
@@ -60,12 +58,14 @@ describe('qui reçoit les alertes d\'une équipe ou d\'une ligue suivie', () => 
   });
 
   it('qui suit aussi le match a fait son choix pour lui : c\'est lui qui compte', async () => {
-    // u1 suit le match, sans l'alerte de but ; u2 n'a qu'un pari en cours.
+    // u1 suit le match, sans l'alerte de but ; u2 ne suit que la ligue.
     jest.spyOn(prisma.userFavoriteMatch, 'findMany').mockImplementation((async (args: any) =>
       args.where.alertes ? [] : [{ userId: 'u1' }]) as any);
     jest.spyOn(prisma.bankrollBet, 'findMany').mockResolvedValue([]);
     expect(await suiveursDuMatch('m', 'p', 'buts', contexte)).toEqual([]);
-    expect((await suiveursDuMatch('m', 'p', 'coup_envoi', contexte)).sort()).toEqual(['u2']);
+    expect(await suiveursDuMatch('m', 'p', 'fin_de_match', contexte)).toEqual(['u2']);
+    // u2 ne suit que la ligue : pas de coup d'envoi (25 décembre 2026).
+    expect(await suiveursDuMatch('m', 'p', 'coup_envoi', contexte)).toEqual([]);
     // Sans contexte (compositions, résumé), comme avant.
     expect(await suiveursDuMatch('m', 'p', 'buts')).toEqual([]);
   });

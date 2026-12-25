@@ -181,7 +181,7 @@ void main() {
     final equipes = find.byKey(const Key('notif-equipes-suivies'));
     await t.scrollUntilVisible(equipes, 200, scrollable: find.byType(Scrollable).last);
     expect(find.text("Coup d'envoi, buts et résultat de leurs matchs"), findsOneWidget);
-    expect(find.text("Coup d'envoi et résultat de leurs matchs"), findsOneWidget);
+    expect(find.text("Les scores finaux de leurs matchs, regroupés"), findsOneWidget);
     await t.tap(equipes);
     await t.pumpAndSettle();
     expect(c.read(settingsProvider).notifEquipesSuivies, isFalse);

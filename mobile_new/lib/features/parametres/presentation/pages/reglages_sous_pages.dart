@@ -122,7 +122,7 @@ class _NotificationsReglagesPageState extends ConsumerState<NotificationsReglage
             icone: Icons.emoji_events_outlined,
             titre: tr(context, "Ligues suivies"),
             sousTitre: s.notifMatch
-                ? tr(context, "Coup d'envoi et résultat de leurs matchs")
+                ? tr(context, "Les scores finaux de leurs matchs, regroupés")
                 : tr(context, "Active d'abord les alertes matchs"),
             valeur: s.notifMatch && s.notifLiguesSuivies,
             onChanged: s.notifMatch ? bascule('ligues_suivies') : null),

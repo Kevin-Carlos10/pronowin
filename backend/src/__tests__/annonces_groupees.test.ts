@@ -20,7 +20,7 @@ jest.mock('../services/notification.service', () => ({
 }));
 
 import {
-  annoncerDebutLigue, annoncerFinLigue, annoncerPublication, annoncerResultat, viderAnnonces,
+  annoncerFinLigue, annoncerPublication, annoncerResultat, viderAnnonces,
   ATTENTE_FINS_LIGUE, ATTENTE_PUBLICATIONS, ATTENTE_RESULTATS,
 } from '../services/annonces_groupees';
 import { Groupeur } from '../utils/groupeur';
@@ -126,21 +126,8 @@ describe('les résultats', () => {
 });
 
 describe('les ligues suivies', () => {
-  const debut = (n: number) => ({ matchId: `m${n}`, homeTeam: `Dom${n}`, awayTeam: `Ext${n}`, lien: `/pronostics/m${n}` });
   const fin = (n: number) => ({ matchId: `m${n}`, homeTeam: `Dom${n}`, awayTeam: `Ext${n}`, homeScore: 0, awayScore: 3,
     principal: null, avecPronostic: false });
-
-  it('chaque membre reçoit les siens, une fois', async () => {
-    for (const n of [1, 2, 3, 4]) annoncerDebutLigue('u1', debut(n));
-    annoncerDebutLigue('u2', debut(1));
-    annoncerDebutLigue('u1', debut(4));
-    await viderAnnonces();
-    expect(mockPerso).toHaveLength(2);
-    expect(mockPerso.find((m) => m.userId === 'u1')).toMatchObject({ categorie: 'match', title: '4 matchs ont commencé',
-      body: 'Dom1 – Ext1, Dom2 – Ext2, Dom3 – Ext3 et 1 autre', regroupement: 'ligues-debuts', data: { type: 'match_live' } });
-    expect(mockPerso.find((m) => m.userId === 'u2')).toMatchObject({ title: 'Match en direct !',
-      body: 'Dom1 – Ext1 vient de commencer.', data: { deep_link: '/pronostics/m1', match_id: 'm1' } });
-  });
 
   it('les scores finaux ensemble ; seul, le message d\'avant', async () => {
     annoncerFinLigue('u1', fin(1));
@@ -151,6 +138,13 @@ describe('les ligues suivies', () => {
       body: 'Dom1 0-3 Ext1, Dom2 0-3 Ext2', data: { type: 'match_finished' } });
     expect(mockPerso.find((m) => m.userId === 'u2')).toMatchObject({ title: 'Fin de match : Dom1 0 - 3 Ext1',
       regroupement: 'fin-m1' });
+  });
+
+  it('un samedi plein, un match qui finit toutes les dix minutes : un message par heure', async () => {
+    for (let n = 1; n <= 18; n++) { annoncerFinLigue('u1', fin(n)); await passer(10 * 60_000); }
+    await passer(ATTENTE_FINS_LIGUE.attente);
+    expect(mockPerso.map((m) => m.title)).toEqual(['6 matchs terminés', '6 matchs terminés', '6 matchs terminés']);
+    expect(mockPerso[0].body).toBe('Dom1 0-3 Ext1, Dom2 0-3 Ext2, Dom3 0-3 Ext3 et 3 autres');
   });
 });
 

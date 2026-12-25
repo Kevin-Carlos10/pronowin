@@ -12,7 +12,8 @@ import { FCM_TOPICS, NotificationService } from './notification.service';
  * Chaque pronostic prévenait tous les membres trois fois : à la publication,
  * une heure avant le match, au résultat. Le 3 décembre, dix-huit pronostics
  * ont pu faire sonner chaque téléphone cinquante-quatre fois. Et qui suivait
- * douze ligues a reçu 1 332 alertes en quatorze jours, deux par match.
+ * douze ligues a reçu 1 332 alertes en quatorze jours, deux par match : une
+ * ligue suivie n'annonce plus que les scores finaux, regroupés.
  *
  * Ce qui arrive en rafale part maintenant en un seul message. Un élément seul
  * garde le message d'avant, mot pour mot. Restent immédiats : un pronostic
@@ -27,8 +28,8 @@ export const ATTENTE_PUBLICATIONS = { attente: 3 * MINUTE, maximum: 12 * MINUTE 
 export const DERNIERES_MINUTES = 20 * MINUTE;
 /** Les matchs d'une même heure finissent à quelques minutes d'écart. */
 export const ATTENTE_RESULTATS = { attente: 6 * MINUTE, maximum: 18 * MINUTE };
-export const ATTENTE_DEBUTS_LIGUE = { attente: 4 * MINUTE, maximum: 12 * MINUTE };
-export const ATTENTE_FINS_LIGUE = { attente: 12 * MINUTE, maximum: 40 * MINUTE };
+/** Les scores d'une ligue suivie : après une demi-heure de calme, une heure au plus. */
+export const ATTENTE_FINS_LIGUE = { attente: 30 * MINUTE, maximum: 60 * MINUTE };
 
 const notifSvc = () => new NotificationService();
 const surErreur = (e: Error) => journal.error('[Annonces groupées]', e.message);
@@ -124,39 +125,6 @@ export function annoncerResultat(r: Resultat): void {
 
 // ── Les matchs d'une ligue suivie ────────────────────────────────────────────
 
-/** Un match qui commence, pour qui ne le suit que par sa ligue. */
-export type Debut = { matchId: string; homeTeam: string; awayTeam: string; lien: string };
-
-export function messageDebuts(lot: Debut[]) {
-  return {
-    title:   `${lot.length} matchs ont commencé`,
-    titleEn: `${lot.length} matches have kicked off`,
-    body:    enumerer(lot.map((m) => affiche(m, 'fr')), 'fr'),
-    bodyEn:  enumerer(lot.map((m) => affiche(m, 'en')), 'en'),
-    data:    { type: 'match_live', deep_link: '/pronostics' },
-  };
-}
-
-const debuts = new Groupeur<Debut>({
-  ...ATTENTE_DEBUTS_LIGUE, surErreur, identite: (m) => m.matchId,
-  envoyer: async (userId, lot) => {
-    if (lot.length === 1) { await notifSvc().sendToUser(userId, messageCoupEnvoi(lot[0]), 'match'); return; }
-    // Le nouveau message remplace le précédent sur le téléphone.
-    await notifSvc().sendToUser(userId, { ...messageDebuts(lot), regroupement: 'ligues-debuts' }, 'match');
-  },
-});
-
-/** Le coup d'envoi d'un match, seul. */
-export const messageCoupEnvoi = (m: Debut) => ({
-  title: 'Match en direct !',
-  body:  `${rencontre(m.homeTeam, m.awayTeam)} vient de commencer.`,
-  data:  { type: 'match_live', deep_link: m.lien, match_id: m.matchId },
-});
-
-export function annoncerDebutLigue(userId: string, m: Debut): void {
-  debuts.ajouter(userId, m);
-}
-
 export type Fin = Parameters<typeof messageFinDeMatch>[0];
 
 export function messageFins(lot: Fin[]) {
@@ -188,5 +156,5 @@ export function annoncerFinLigue(userId: string, m: Fin): void {
 
 /** À l'arrêt du serveur : ce qui attend part maintenant, plutôt que jamais. */
 export async function viderAnnonces(): Promise<void> {
-  await Promise.all([publications.vider(), resultats.vider(), debuts.vider(), fins.vider()]);
+  await Promise.all([publications.vider(), resultats.vider(), fins.vider()]);
 }

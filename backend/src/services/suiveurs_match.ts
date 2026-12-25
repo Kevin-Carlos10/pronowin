@@ -67,13 +67,14 @@ export async function suiveursDuMatch(
  *
  * Suivre une équipe ou une ligue ne faisait qu'afficher ses matchs dans
  * « Suivis » : aucune alerte. Une équipe suivie annonce le coup d'envoi, les
- * buts et le résultat de ses matchs ; une ligue, le coup d'envoi et le
- * résultat seulement — les buts de dix matchs d'une journée feraient trop
- * (145 alertes de but pour 8 lues, semaine du 19 octobre). Chacun des deux
- * se coupe dans les réglages (`equipes_suivies`, `ligues_suivies`).
+ * buts et le résultat de ses matchs ; une ligue, le résultat seulement — les
+ * buts de dix matchs d'une journée feraient trop (145 alertes de but pour 8
+ * lues, semaine du 19 octobre), et leurs coups d'envoi aussi : 551 en
+ * quatorze jours pour un membre, retirés le 25 décembre 2026. Chacun des
+ * deux se coupe dans les réglages (`equipes_suivies`, `ligues_suivies`).
  */
 export const ALERTES_EQUIPE_SUIVIE: readonly CategorieAlerte[] = ['coup_envoi', 'buts', 'fin_de_match'];
-export const ALERTES_LIGUE_SUIVIE: readonly CategorieAlerte[] = ['coup_envoi', 'fin_de_match'];
+export const ALERTES_LIGUE_SUIVIE: readonly CategorieAlerte[] = ['fin_de_match'];
 
 export async function suiveursEquipesLigues(contexte: ContexteSuivi, categorie: CategorieAlerte): Promise<string[]> {
   const { parEquipe, parLigue } = await suiveursParLien(contexte, categorie);
@@ -82,7 +83,7 @@ export async function suiveursEquipesLigues(contexte: ContexteSuivi, categorie: 
 
 /**
  * Les mêmes, séparés : qui suit l'une des équipes, et qui ne suit que la
- * ligue. Ces derniers reçoivent les matchs d'une même heure en un message
+ * ligue. Ces derniers reçoivent les scores d'une même heure en un message
  * (annonces_groupees.ts, 25 décembre 2026).
  */
 export async function suiveursParLien(
