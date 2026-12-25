@@ -251,13 +251,24 @@ export const updateProfile = async (req: AuthRequest, res: Response) => {
       if (existing) { res.status(400).json({ message: 'Ce pseudo est déjà utilisé.' }); return; }
     }
 
-    // Vérifier unicité de l'email
+    const actuel = await prisma.user.findUnique({
+      where: { id: req.userId! }, select: { email: true, phoneNumber: true },
+    });
+
+    // L'e-mail ne se change plus ici (25 décembre 2026). Il ouvre le compte :
+    // l'accepter sans preuve permettait de poser sur le sien l'adresse de
+    // quelqu'un qui n'est pas encore inscrit. À sa première connexion, cette
+    // personne entrait dans le compte d'un autre, et y payait son Premium.
+    // La nouvelle adresse passe par `/auth/link-email`, avec le code qui y est
+    // envoyé. L'adresse actuelle, que l'application renvoie avec le reste du
+    // formulaire, reste acceptée.
     const emailTrimmed = email?.trim() || null;
-    if (emailTrimmed) {
-      const existingEmail = await prisma.user.findFirst({
-        where: { email: emailTrimmed, NOT: { id: req.userId! } },
+    if (emailTrimmed && emailTrimmed.toLowerCase() !== (actuel?.email ?? '').toLowerCase()) {
+      res.status(422).json({
+        code: 'EMAIL_A_VERIFIER',
+        message: "Pour changer d'adresse e-mail, mets à jour l'application : un code te sera envoyé à la nouvelle adresse.",
       });
-      if (existingEmail) { res.status(400).json({ message: 'Cet email est déjà utilisé par un autre compte.' }); return; }
+      return;
     }
 
     // Vérifier unicité du numéro de téléphone
@@ -276,8 +287,9 @@ export const updateProfile = async (req: AuthRequest, res: Response) => {
       where: { id: req.userId! },
       data:  {
         ...(pseudo       ? { pseudo:       pseudo.trim()    } : {}),
-        ...(emailTrimmed ? { email:        emailTrimmed     } : {}),
-        ...(phoneTrimmed ? { phoneNumber:  phoneTrimmed     } : {}),
+        // Un nouveau numéro n'a pas été vérifié, même si l'ancien l'était.
+        ...(phoneTrimmed ? { phoneNumber: phoneTrimmed } : {}),
+        ...(phoneTrimmed && phoneTrimmed !== actuel?.phoneNumber ? { phoneVerified: false } : {}),
         ...(first_name   ? { firstName:    first_name.trim()  } : {}),
         ...(last_name    ? { lastName:     last_name.trim()   } : {}),
         ...(birth_date   ? { birthDate:    new Date(birth_date) } : {}),

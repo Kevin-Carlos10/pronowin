@@ -9,7 +9,7 @@ import { AuthRequest } from '../middleware/auth.middleware';
 // version de Node (constat S5). Les empreintes sont compatibles.
 import bcrypt from 'bcryptjs';
 import { updateStreak, getStreak } from '../services/streak.service';
-import { repondreErreur } from '../utils/erreurs';
+import { ErreurMetier, repondreErreur } from '../utils/erreurs';
 import { journal } from '../utils/logger';
 
 const authService = new AuthService();
@@ -240,9 +240,6 @@ export async function linkPhone(req: AuthRequest, res: Response): Promise<void> 
 
 export async function linkEmail(req: AuthRequest, res: Response): Promise<void> {
   const { email, otp } = req.body;
-  if (!email || !otp) {
-    res.status(422).json({ message: 'Email et code OTP requis.' }); return;
-  }
   const bruteCheck = _checkOtpBrute(email);
   if (bruteCheck.blocked) { res.status(429).json({ message: bruteCheck.message }); return; }
   try {
@@ -250,13 +247,16 @@ export async function linkEmail(req: AuthRequest, res: Response): Promise<void> 
     _clearOtpAttempts(email);
     res.json({ message: 'Email lié avec succès.', user: _formatUser(result.user) });
   } catch (e: any) {
-    _recordOtpFailure(email);
-    res.status(e.message.includes('déjà') ? 409 : 401).json({ message: e.message });
+    // Un code refusé est une saisie à corriger (422), pas une session perdue :
+    // sur un 401, l'application rafraîchit sa session et rejoue la demande.
+    if (e instanceof ErreurMetier && e.statut === 422) _recordOtpFailure(email);
+    repondreErreur(res, e);
   }
 }
+
 export async function refreshToken(req: Request, res: Response): Promise<void> {
-  const { refresh_token } = req.body;
-  if (!refresh_token) {
+  const refresh_token = req.body?.refresh_token;
+  if (typeof refresh_token !== 'string' || !refresh_token) {
     res.status(400).json({ message: 'Token de rafraîchissement manquant.' });
     return;
   }

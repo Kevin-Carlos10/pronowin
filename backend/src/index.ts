@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken';
 import logger, { identifiantDeRequete } from './utils/logger';
 import { repondreErreur } from './utils/erreurs';
 import { monterAnalyseursJson } from './utils/analyseurs_json';
+import { capterErreursAsynchrones, capterPromessesOubliees } from './utils/routes_asynchrones';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
@@ -40,6 +41,10 @@ import supportRoutes         from './routes/support.routes';
 import moderationAdminRoutes from './routes/moderation_admin.routes';
 import leaderboardRoutes     from './routes/leaderboard.routes';
 
+// Avant toute route : une erreur asynchrone rejoint le gestionnaire d'erreurs
+// au lieu d'arrêter l'API (utils/routes_asynchrones.ts).
+capterErreursAsynchrones();
+capterPromessesOubliees();
 const app  = express();
 const PORT = process.env.PORT ?? 3000;
 
@@ -206,8 +211,9 @@ app.get('/.well-known/apple-app-site-association', (_req, res) => {
 
 // ── Image proxy (logos équipes depuis crests.football-data.org) ───────────────
 app.get('/api/img', async (req, res) => {
-  const url = req.query.url as string | undefined;
-  if (!url || !url.startsWith('https://crests.football-data.org/')) {
+  // `?url[]=a` arrive en liste, pas en texte.
+  const url = req.query.url;
+  if (typeof url !== 'string' || !url.startsWith('https://crests.football-data.org/')) {
     return res.status(400).json({ message: 'URL invalide.' });
   }
   try {

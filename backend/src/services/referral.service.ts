@@ -1,6 +1,7 @@
 ﻿import { NotificationService } from './notification.service';
 import { prisma } from '../lib/prisma';
 import { PREMIUM_PRICE_FCFA_MONTHLY } from './subscription.service';
+import { ErreurMetier } from '../utils/erreurs';
 
 const notifSvc = new NotificationService();
 
@@ -212,6 +213,9 @@ export class ReferralService {
 
     const user = await prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new Error('Utilisateur introuvable.');
+    // Un montant qui n'est pas un nombre rend fausses toutes les comparaisons
+    // qui suivent : il se refuse avant elles, quel que soit l'appelant.
+    if (!Number.isFinite(amount) || amount <= 0) throw new ErreurMetier('Montant invalide.', 422);
     if (user.referralEarnings < amount) throw new Error('Solde insuffisant.');
     if (amount < MIN_WITHDRAWAL) throw new Error(`Minimum ${MIN_WITHDRAWAL} FCFA.`);
 

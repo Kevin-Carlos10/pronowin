@@ -122,6 +122,57 @@ export const connexionApple = z.object({
   family_name:        texteFacultatif(80),
 });
 
+/** Un texte du profil : absent ou nul reste « non fourni », le contrôleur dit ce qui manque. */
+const texteProfil = (libelle: string, max: number) =>
+  z.string({ invalid_type_error: `${libelle} : valeur invalide.` })
+    .max(max, `${libelle} : valeur trop longue.`).nullish().transform((v) => v ?? undefined);
+
+/**
+ * PATCH /profile (25 décembre 2026). Les champs arrivaient sans contrôle de
+ * forme : un pseudo envoyé comme un nombre faisait échouer `.trim()`. Les
+ * règles (longueur du pseudo, âge, unicité) restent dans le contrôleur.
+ */
+export const profilMaj = z.object({
+  pseudo:       texteProfil('Pseudo', 60),
+  email:        texteProfil('Adresse e-mail', 254),
+  phone_number: texteProfil('Numéro de téléphone', 30),
+  first_name:   texteProfil('Prénom', 80),
+  last_name:    texteProfil('Nom', 80),
+  birth_date:   texteProfil('Date de naissance', 40),
+  country_code: texteProfil('Pays', 3),
+});
+
+/** POST /auth/link-email — la nouvelle adresse, et le code qui y a été envoyé. */
+export const liaisonEmail = z.object({
+  email: z.string({ required_error: 'Adresse e-mail et code requis.', invalid_type_error: 'Adresse e-mail invalide.' })
+    .trim().max(254, 'Adresse e-mail invalide.').email('Adresse e-mail invalide.'),
+  otp:   z.string({ required_error: 'Adresse e-mail et code requis.', invalid_type_error: 'Code invalide (6 chiffres).' })
+    .trim().regex(/^\d{6}$/, 'Code invalide (6 chiffres).'),
+});
+
+/** POST /referral/apply-code */
+export const codeParrainage = z.object({
+  referral_code: z.string({ required_error: 'Code parrainage requis.', invalid_type_error: 'Code parrainage requis.' })
+    .trim().min(1, 'Code parrainage requis.').max(40, 'Code parrainage invalide.'),
+});
+
+/**
+ * POST /referral/withdraw (25 décembre 2026). Le montant passait par
+ * `parseFloat` : « abc » donnait NaN, et ni `gains < NaN` ni `NaN < minimum`
+ * ne sont vrais — les deux contrôles de solde laissaient passer, seule la base
+ * refusait. Un montant est ici un nombre fini, ou la demande s'arrête.
+ */
+export const retraitParrainage = z.object({
+  amount: nombre('le montant').refine((n) => n >= 1 && n <= 1e9, 'Montant invalide.'),
+  method: z.string({ invalid_type_error: 'Moyen de paiement invalide.' })
+    .trim().regex(/^[a-z0-9_]{1,40}$/i, 'Moyen de paiement invalide.').optional(),
+  phone:  z.string({ invalid_type_error: 'Numéro de téléphone invalide.' })
+    .trim().max(30, 'Numéro de téléphone invalide.').optional(),
+  use_as_credit: booleen,
+}).refine((r) => r.use_as_credit || (r.phone ?? '').replace(/\D/g, '').length >= 7, {
+  message: 'Numéro de téléphone invalide.', path: ['phone'],
+});
+
 /** POST /notifications/register-token */
 export const jetonNotification = z.object({
   fcm_token: z.string({ required_error: 'fcm_token requis.', invalid_type_error: 'fcm_token requis.' })

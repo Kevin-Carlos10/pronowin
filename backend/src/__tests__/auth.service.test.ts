@@ -95,20 +95,18 @@ describe('AuthService', () => {
       expect(result.user).toMatchObject({ id: 'user-existing' });
     });
 
-    it('marque comme vérifié un compte existant non encore vérifié', async () => {
+    it('refuse d\'ouvrir un compte dont le numéro n\'a jamais été vérifié', async () => {
       _mocks.mockOtpFindFirst.mockResolvedValueOnce({ id: 'otp-1', used: false, expiresAt: new Date(Date.now() + 60000) });
       _mocks.mockUserFindUnique.mockResolvedValueOnce({
         id: 'user-unverified', phoneNumber: '+22670000000', pseudo: 'Parieur_B',
         referralCode: 'ABC123', phoneVerified: false,
       });
 
-      const result = await service.verifyOtp('+22670000000', '123456');
-
+      // Le numéro d'un profil est déclaré, pas prouvé (25 décembre 2026).
+      await expect(service.verifyOtp('+22670000000', '123456'))
+        .rejects.toMatchObject({ code: 'TELEPHONE_NON_VERIFIE' });
       expect(_mocks.mockUserCreate).not.toHaveBeenCalled();
-      expect(_mocks.mockUserUpdate).toHaveBeenCalledWith(
-        expect.objectContaining({ data: { phoneVerified: true } }));
-      // L'utilisateur ne doit pas être perdu au passage dans cette branche.
-      expect(result.user).toMatchObject({ id: 'user-unverified', phoneVerified: true });
+      expect(_mocks.mockUserUpdate).not.toHaveBeenCalled();
     });
 
     it('détecte le code pays Burkina Faso (+226)', async () => {

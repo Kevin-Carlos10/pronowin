@@ -5,6 +5,11 @@ const fs = require('fs');
 const https = require('https');
 const http  = require('http');
 
+// Avant toute route : une erreur asynchrone ne doit pas arrêter le site.
+const { capterErreursAsynchrones, capterPromessesOubliees } = require('./routes_asynchrones');
+capterErreursAsynchrones();
+capterPromessesOubliees();
+
 const app = express();
 const PORT = process.env.PORT || 5000;
 

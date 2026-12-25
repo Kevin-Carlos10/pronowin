@@ -2,7 +2,7 @@ import { Router } from 'express';
 import * as AuthController from '../controllers/auth.controller';
 import { authMiddleware } from '../middleware/auth.middleware';
 import { valider } from '../middleware/valider';
-import { connexionApple } from '../schemas/entrees';
+import { connexionApple, liaisonEmail } from '../schemas/entrees';
 
 const router = Router();
 
@@ -53,6 +53,6 @@ router.patch('/accept-terms', authMiddleware, AuthController.acceptTerms);
 // Étape 1 : envoyer l'OTP (réutilise les endpoints publics send-otp / send-email-otp)
 // Étape 2 : vérifier et lier
 router.post('/link-phone',    authMiddleware, AuthController.linkPhone);
-router.post('/link-email',    authMiddleware, AuthController.linkEmail);
+router.post('/link-email',    authMiddleware, valider({ body: liaisonEmail }), AuthController.linkEmail);
 
 export default router;

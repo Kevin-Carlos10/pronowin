@@ -15,6 +15,7 @@ import logger, { journal } from '../utils/logger';
 
 import { prisma } from '../lib/prisma';
 import { decisionEnvoiOtp, OTP_FENETRE_MS, QuotaOtpDepasse } from '../utils/quota_otp';
+import { ErreurMetier } from '../utils/erreurs';
 
 /**
  * Ce qui est conservé en base : des empreintes, pas des secrets.
@@ -102,10 +103,12 @@ export class AuthService {
         },
       });
     } else if (!user.phoneVerified) {
-      user = await prisma.user.update({
-        where: { id: user.id },
-        data:  { phoneVerified: true },
-      });
+      // Le numéro d'un profil est déclaré, jamais prouvé : une faute de frappe,
+      // ou le numéro d'un autre, y suffisent. Cette connexion ouvrait pourtant
+      // le compte qui le porte (25 décembre 2026). Seul un numéro déjà vérifié
+      // ouvre un compte existant ; l'e-mail reste le chemin d'entrée.
+      throw new ErreurMetier(
+        "Ce numéro n'a pas été vérifié. Connecte-toi avec ton adresse e-mail.", 403, 'TELEPHONE_NON_VERIFIE');
     }
 
     // Mettre à jour lastLoginAt
@@ -431,23 +434,30 @@ export class AuthService {
 
   /** Lie un email à un compte existant (après vérification OTP email) */
   async linkEmail(userId: string, email: string, code: string) {
-    // Vérifier que l'email n'est pas déjà pris par un AUTRE compte
-    const conflict = await prisma.user.findUnique({ where: { email } });
-    if (conflict && conflict.id !== userId) {
-      throw new Error('Cet email est déjà utilisé par un autre compte.');
-    }
-    if (conflict && conflict.id === userId) {
-      throw new Error('Cet email est déjà lié à votre compte.');
-    }
+    // Le code d'abord (stocké dans phoneNumber pour réutiliser le modèle
+    // existant) : seul celui qui reçoit le courrier de cette adresse apprend
+    // si un compte l'utilise.
+    if (!await this._consommerOtp(email, code)) throw new ErreurMetier('Code invalide ou expiré.', 422);
 
-    // Vérifier l'OTP (stocké dans phoneNumber pour réutiliser le modèle existant)
-    if (!await this._consommerOtp(email, code)) throw new Error('Code OTP invalide ou expiré.');
-
-    const user = await prisma.user.update({
-      where: { id: userId },
-      data:  { email, emailVerified: true },
+    // Google et Apple donnent l'adresse en minuscules : c'est la forme rangée,
+    // et la comparaison ignore la casse.
+    const adresse = email.trim().toLowerCase();
+    const autre = await prisma.user.findFirst({
+      where: { email: { equals: adresse, mode: 'insensitive' }, NOT: { id: userId } }, select: { id: true },
     });
-    return { user };
+    if (autre) throw new ErreurMetier('Cette adresse est déjà utilisée par un autre compte.', 409);
+
+    try {
+      const user = await prisma.user.update({
+        where: { id: userId },
+        data:  { email: adresse, emailVerified: true },
+      });
+      return { user };
+    } catch (e: any) {
+      // Prise entre la vérification et l'écriture : la contrainte d'unicité tranche.
+      if (e?.code === 'P2002') throw new ErreurMetier('Cette adresse est déjà utilisée par un autre compte.', 409);
+      throw e;
+    }
   }
 
   /** Déconnecte l'utilisateur */

@@ -7,6 +7,12 @@ const bcrypt       = require('bcryptjs');
 const fs           = require('fs');
 const path         = require('path');
 
+// Avant toute route : une erreur asynchrone rejoint le gestionnaire d'erreurs
+// au lieu d'arrêter le panneau.
+const { capterErreursAsynchrones, capterPromessesOubliees } = require('./lib/routes_asynchrones');
+capterErreursAsynchrones();
+capterPromessesOubliees();
+
 const app     = express();
 const PORT    = process.env.ADMIN_PORT ?? 4000;
 const API_URL = process.env.API_URL    ?? 'http://localhost:3000/api/v1';
@@ -1215,7 +1221,13 @@ app.get('/admin/login', (req, res) => {
 
 app.post('/admin/login', async (req, res) => {
   const ip = getClientIP(req);
-  const { username, password, remember } = req.body;
+  // Un champ absent ou d'une autre forme vaut un champ vide : la tentative est
+  // refusée et comptée comme les autres, au lieu de finir en erreur 500 — qui,
+  // elle, disait que l'identifiant existe.
+  const texte = (v) => (typeof v === 'string' ? v : '');
+  const username = texte(req.body?.username);
+  const password = texte(req.body?.password);
+  const { remember } = req.body ?? {};
   const cookieMaxAge = remember === '1' ? 30 * 24 * 3600000 : 8 * 3600000; // 30j ou 8h
 
   // ── Vérifier le rate limit ──
