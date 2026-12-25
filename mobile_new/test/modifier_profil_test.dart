@@ -109,7 +109,95 @@ void main() {
     expect(envoi.donnees['pseudo'], 'Awa226');
     expect(envoi.donnees['phone_number'], '+22670000000');
     expect(envoi.donnees['country_code'], 'BF');
+    expect(envoi.donnees.containsKey('email'), isFalse);
+    expect(serveur.envois.where((e) => e.chemin.startsWith('/auth/')), isEmpty);
     expect(find.text('page-compte'), findsOneWidget);
+    await fin(t);
+  });
+
+  // ── L'adresse e-mail ouvre le compte : elle se prouve (25 décembre 2026) ──
+
+  Future<void> changerEmail(WidgetTester t, String adresse) async {
+    final champ = find.descendant(of: find.byKey(const Key('champ-email')), matching: find.byType(TextField));
+    await t.ensureVisible(champ);
+    await t.enterText(champ, adresse);
+    await t.pump();
+    expect(find.text('Un code sera envoyé à cette adresse pour la confirmer.'), findsOneWidget);
+    await t.tap(find.byKey(const Key('enregistrer-profil')));
+    await t.pump();
+    // Les réponses, l'ouverture de la feuille, puis la fin de son animation.
+    for (var i = 0; i < 4; i++) {
+      await t.pump(const Duration(milliseconds: 300));
+    }
+  }
+
+  Future<void> saisirCode(WidgetTester t, String code) async {
+    await t.enterText(find.descendant(
+        of: find.byKey(const Key('code-nouvel-email')), matching: find.byType(TextFormField)), code);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+  }
+
+  testWidgets('une nouvelle adresse ne change qu\'avec le code reçu', (t) async {
+    final serveur = await monter(t);
+    await changerEmail(t, 'Neuve@Exemple.com');
+    expect(serveur.envois.first.chemin, '/profile');
+    expect(serveur.envois.first.donnees.containsKey('email'), isFalse);
+    expect(serveur.envois[1].chemin, '/auth/send-email-otp');
+    expect(serveur.envois[1].donnees, {'email': 'neuve@exemple.com'});
+    expect(find.text('Confirme ta nouvelle adresse'), findsOneWidget);
+    await saisirCode(t, '123456');
+    await t.pump(const Duration(seconds: 1));
+    final liaison = serveur.envois.where((e) => e.chemin == '/auth/link-email');
+    expect(liaison, hasLength(1), reason: 'le sixième chiffre valide une seule fois');
+    expect(liaison.single.donnees, {'email': 'neuve@exemple.com', 'otp': '123456'});
+    expect(find.text('page-compte'), findsOneWidget);
+    await fin(t);
+  });
+
+  testWidgets('un mauvais code se corrige sur place', (t) async {
+    final serveur = await monter(t);
+    serveur.refuserCode = true;
+    await changerEmail(t, 'neuve@exemple.com');
+    await saisirCode(t, '000000');
+    expect(find.text('Code invalide ou expiré.'), findsOneWidget);
+    expect(find.text('Confirme ta nouvelle adresse'), findsOneWidget);
+    await fin(t);
+  });
+
+  testWidgets('sans le code, l\'adresse reste l\'ancienne et le reste est enregistré', (t) async {
+    final serveur = await monter(t);
+    await changerEmail(t, 'neuve@exemple.com');
+    await t.tap(find.byKey(const Key('garder-ancien-email')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    expect(serveur.envois.where((e) => e.chemin == '/auth/link-email'), isEmpty);
+    expect(serveur.envois.where((e) => e.chemin == '/profile'), hasLength(1));
+    expect(find.textContaining("Ton adresse e-mail n'a pas changé"), findsOneWidget);
+    expect(find.text('page-compte'), findsNothing);
+    expect(bouton(t).onPressed, isNotNull, reason: 'on peut redemander un code');
+    await fin(t);
+  });
+
+  testWidgets('la même adresse, écrite en majuscules, ne demande pas de code', (t) async {
+    final serveur = await monter(t);
+    await t.enterText(find.descendant(of: find.byKey(const Key('champ-email')), matching: find.byType(TextField)), 'AWA@exemple.com');
+    await t.pump();
+    await t.tap(find.byKey(const Key('enregistrer-profil')));
+    await t.pumpAndSettle();
+    expect(serveur.envois.map((e) => e.chemin), ['/profile']);
+    await fin(t);
+  });
+
+  testWidgets('la feuille du code tient sur un petit écran, texte agrandi', (t) async {
+    await monter(t, largeur: 320, echelle: 1.8);
+    for (var i = 0; i < 6; i++) {
+      await t.drag(find.byType(ListView).first, const Offset(0, -300));
+      await t.pump();
+    }
+    await changerEmail(t, 'une.adresse.vraiment.longue@exemple.com');
+    expect(find.text('Confirme ta nouvelle adresse'), findsOneWidget);
+    expect(t.takeException(), isNull);
     await fin(t);
   });
 
@@ -171,16 +259,19 @@ class _Attendre extends ConsumerWidget {
       ref.watch(profileProvider).hasValue ? const EditProfilePage() : const Scaffold();
 }
 
-/// Garde ce que la page envoie ; répond 200 à tout.
+/// Garde ce que la page envoie ; répond 200, sauf au code s'il doit être refusé.
 class _Serveur implements HttpClientAdapter {
   final envois = <({String chemin, Map<String, dynamic> donnees})>[];
+  bool refuserCode = false;
 
   @override
   Future<ResponseBody> fetch(RequestOptions o, Stream<Uint8List>? s, Future<void>? a) async {
-    if (o.method == 'PATCH') {
+    if (o.method == 'PATCH' || o.method == 'POST') {
       envois.add((chemin: o.path, donnees: Map<String, dynamic>.from(o.data as Map)));
     }
-    return ResponseBody.fromString(jsonEncode({}), 200,
+    final refus = refuserCode && o.path == '/auth/link-email';
+    return ResponseBody.fromString(
+        jsonEncode(refus ? {'message': 'Code invalide ou expiré.'} : {}), refus ? 422 : 200,
         headers: {Headers.contentTypeHeader: [Headers.jsonContentType]});
   }
 

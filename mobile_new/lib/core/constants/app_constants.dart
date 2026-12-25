@@ -43,6 +43,7 @@ class ApiEndpoints {
   static const String googleLogin    = '/auth/google';
   static const String appleLogin     = '/auth/apple';
   static const String verifyEmailOtp= '/auth/verify-email-otp';
+  static const String linkEmail     = '/auth/link-email';
   static const String refreshToken  = '/auth/refresh';
   static const String logout        = '/auth/logout';
   // Le backend expose la suppression sur DELETE /profile (droit à l'oubli

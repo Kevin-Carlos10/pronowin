@@ -2227,4 +2227,10 @@ const englishMessages = <String, String>{
   "la montante": "the ladder",
   "objectif atteint": "target reached",
   "{arg0} % de l'objectif": "{arg0}% of the target",
+  "Confirme ta nouvelle adresse": "Confirm your new address",
+  "Garder mon ancienne adresse": "Keep my old address",
+  "Le code n'a pas pu être envoyé. Réessaie dans un instant.": "The code couldn't be sent. Try again in a moment.",
+  "Le code n'a pas pu être vérifié. Réessaie dans un instant.": "The code couldn't be verified. Try again in a moment.",
+  "Ton adresse e-mail n'a pas changé : le code n'a pas été saisi.": "Your email address hasn't changed: the code wasn't entered.",
+  "Un code sera envoyé à cette adresse pour la confirmer.": "A code will be sent to this address to confirm it.",
 };

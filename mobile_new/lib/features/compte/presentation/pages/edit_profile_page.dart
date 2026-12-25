@@ -9,11 +9,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/constants/app_constants.dart';
 import '../../../../core/network/dio_client.dart';
 import '../../../../shared/widgets/country_pill_selector.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../parametres/presentation/widgets/reglages_ui.dart';
 import '../providers/compte_provider.dart';
+import '../widgets/feuille_code_email.dart';
 import '../../../../shared/utils/retour.dart';
 import '../../../../shared/utils/age.dart';
 import '../../../../shared/utils/messages.dart';
@@ -54,8 +56,8 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
   /// Une tentative d'enregistrement a eu lieu : toutes les erreurs s'affichent,
   /// même celles des champs que l'on n'a pas touchés.
   bool _tente = false;
-  /// Ce que contenait le formulaire à l'ouverture, pour savoir s'il a changé.
-  late final String _initial;
+  /// Ce qui est enregistré sur le serveur, pour savoir si le formulaire a changé.
+  late String _initial;
 
   @override
   void initState() {
@@ -106,13 +108,22 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
   void _rafraichir() { if (mounted) setState(() {}); }
 
   /// Le formulaire résumé en une chaîne : changée, il y a à enregistrer.
-  String _empreinte() => [
-    _pseudoCtrl.text.trim(), _emailCtrl.text.trim(), _firstNameCtrl.text.trim(),
+  String _empreinte({String? email}) => [
+    _pseudoCtrl.text.trim(), email ?? _emailCtrl.text.trim(), _firstNameCtrl.text.trim(),
     _lastNameCtrl.text.trim(), _phoneCtrl.text.trim(), _country.countryCode,
     _birthDate?.toIso8601String().split('T').first ?? '',
   ].join('|');
 
   bool get _modifie => _empreinte() != _initial;
+
+  String get _emailEnregistre => _initial.split('|')[1];
+
+  /// La nouvelle adresse demandée, ou `null` si l'adresse n'a pas changé. En
+  /// minuscules : c'est la forme que le serveur range, et celle de Google.
+  String? get _nouvelEmail {
+    final v = _emailCtrl.text.trim().toLowerCase();
+    return v.isEmpty || v == _emailEnregistre.toLowerCase() ? null : v;
+  }
 
   @override
   void dispose() {
@@ -264,8 +275,6 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
     try {
       await ref.read(dioProvider).patch('/profile', data: {
         'pseudo': _pseudoCtrl.text.trim(),
-        if (_emailCtrl.text.trim().isNotEmpty)
-          'email': _emailCtrl.text.trim(),
         if (_firstNameCtrl.text.trim().isNotEmpty)
           'first_name': _firstNameCtrl.text.trim(),
         if (_lastNameCtrl.text.trim().isNotEmpty)
@@ -278,6 +287,21 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
         // l'indicatif sélectionné, sinon il reste figé sur l'ancienne valeur.
         'country_code': _country.countryCode,
       });
+      // Le reste du formulaire est enregistré. L'adresse, elle, ne change
+      // qu'avec le code envoyé à la nouvelle : elle ouvre le compte.
+      _initial = _empreinte(email: _emailEnregistre);
+      final nouvelle = _nouvelEmail;
+      if (nouvelle != null) {
+        await ref.read(dioProvider).post(ApiEndpoints.sendEmailOtp, data: {'email': nouvelle});
+        if (!mounted) return;
+        final confirmee = await demanderCodeEmail(context, nouvelle);
+        if (!mounted) return;
+        if (confirmee != true) {
+          ref.invalidate(profileProvider);
+          _showSnack(tr(context, "Ton adresse e-mail n'a pas changé : le code n'a pas été saisi."), isError: true);
+          return;
+        }
+      }
       ref.invalidate(profileProvider);
       await ref.read(authProvider.notifier).refreshUser();
       if (mounted) {
@@ -484,6 +508,8 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
                 key: const Key('champ-email'),
                 libelle: tr(context, "Email (optionnel)"), controleur: _emailCtrl,
                 indice: 'exemple@email.com', erreur: _erreurEmail,
+                aide: _nouvelEmail == null ? null
+                    : tr(context, "Un code sera envoyé à cette adresse pour la confirmer."),
                 clavier: TextInputType.emailAddress,
                 autofill: const [AutofillHints.email]),
             ]),
