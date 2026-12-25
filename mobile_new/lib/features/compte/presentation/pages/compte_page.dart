@@ -76,7 +76,7 @@ Future<void> rafraichirDonneesCompte(WidgetRef ref) async {
     ref.read(userStatsProvider.future),
     ref.read(bankrollProvider.future),
     ref.read(bankrollStatsProvider.future),
-  ].map((f) => f.catchError((Object _) => null as dynamic)));
+  ].map((f) async { try { await f; } catch (_) {} }));
 }
 
 class ComptePage extends ConsumerStatefulWidget {

@@ -32,6 +32,8 @@ import '../../../../shared/utils/premium_nav.dart';
 import '../../../compte/presentation/pages/compte_page.dart' show rafraichirDonneesCompte;
 import '../../../../shared/utils/retour.dart';
 import '../widgets/confirmation_premium_active.dart';
+import '../widgets/carte_paiement_a_reprendre.dart';
+import '../../data/paiement_a_reprendre.dart';
 import '../../../../core/config/pages_legales.dart';
 import '../../../../core/network/dio_client.dart';
 import '../../../../core/services/analyse_usage.dart';
@@ -235,6 +237,7 @@ class _ActiverPremiumPageState extends ConsumerState<ActiverPremiumPage>
         context.replace('/compte/completer-profil', extra: '/compte/activer-premium');
       }
     });
+    _retrouverPaiement();
   }
 
   // Garde `_method` synchronisé quand l'utilisateur change d'onglet (tap ou swipe)
@@ -445,6 +448,7 @@ class _ActiverPremiumPageState extends ConsumerState<ActiverPremiumPage>
       onIapRestore:     _restoreIap,
       onIapRetry:       _retryIap,
       dejaPremium:      dejaPremium,
+      reprise:          _carteReprise(),
       premiumJusquau:   finPremium,
       // L'essai gratuit ne s'accorde qu'une fois : pas d'annonce à un compte
       // qui a déjà acheté sur un store (`/subscriptions/current`).
@@ -479,7 +483,16 @@ class _ActiverPremiumPageState extends ConsumerState<ActiverPremiumPage>
       !ref.read(achatIntegreProvider) && _tarifs.paiementAutomatique;
 
   bool    _gpOuverture = false;
-  String? _gpPaiement;
+
+  /// Le paiement ouvert et pas encore confirmé. Il reste proposé tant qu'il
+  /// n'a pas abouti : l'abonné reprend le même lien, donc le même paiement.
+  PaiementAReprendre? _gp;
+
+  /// L'abonné est revenu de la page de paiement.
+  bool    _gpRevenu = false;
+
+  /// Un moyen de paiement a été choisi chez GeniusPay (« processing »).
+  bool    _gpEnCours = false;
   Timer?  _gpMinuteur;
   int     _gpEssais = 0;
 
@@ -487,29 +500,24 @@ class _ActiverPremiumPageState extends ConsumerState<ActiverPremiumPage>
   /// le relais et l'abonné est prévenu par notification.
   static const _gpEssaisMax = 150;
 
-  Future<void> _payerParGeniusPay() async {
+  Future<void> _payerParGeniusPay({String? plan}) async {
     setState(() => _gpOuverture = true);
     try {
+      final formule = plan ?? _planIdForSelectedPlan;
       final r = await ref.read(dioProvider).post('/subscriptions/geniuspay',
-          data: {'plan': _planIdForSelectedPlan});
-      final id   = r.data['id'] as String;
-      final lien = Uri.parse(r.data['checkout_url'] as String);
-      var ouvert = false;
-      try {
-        ouvert = await launchUrl(lien, mode: LaunchMode.inAppBrowserView);
-      } catch (_) {}
-      if (!ouvert) {
-        try { ouvert = await launchUrl(lien, mode: LaunchMode.externalApplication); } catch (_) {}
-      }
-      if (!mounted) return;
-      if (!ouvert) {
-        _showSnack(tr(context, "Impossible d'ouvrir la page de paiement. Vérifie qu'un navigateur est installé."),
-            isError: true);
-        return;
-      }
-      setState(() { _gpPaiement = id; _gpEssais = 0; });
-      _gpMinuteur?.cancel();
-      _gpMinuteur = Timer.periodic(const Duration(seconds: 4), (_) => _verifierGeniusPay());
+          data: {'plan': formule});
+      final p = PaiementAReprendre(
+        id:       r.data['id'] as String,
+        lien:     Uri.parse(r.data['checkout_url'] as String),
+        plan:     formule,
+        montant:  (r.data['montant'] as num?)?.toInt() ?? _fcfaAmountForSelectedPlan,
+        ouvertLe: DateTime.now(),
+      );
+      // Avant d'ouvrir la page : un téléphone à court de mémoire peut fermer
+      // l'application pendant que l'abonné paie. Sans l'attendre : le stockage
+      // du téléphone ne doit jamais retarder le paiement.
+      unawaited(p.garder());
+      if (mounted) await _ouvrirPagePaiement(p);
     } on DioException catch (e) {
       if (mounted) {
         final donnees = e.response?.data;
@@ -523,41 +531,167 @@ class _ActiverPremiumPageState extends ConsumerState<ActiverPremiumPage>
     }
   }
 
+  Future<void> _ouvrirPagePaiement(PaiementAReprendre p) async {
+    var ouvert = false;
+    try {
+      ouvert = await launchUrl(p.lien, mode: LaunchMode.inAppBrowserView);
+    } catch (_) {}
+    if (!ouvert) {
+      try { ouvert = await launchUrl(p.lien, mode: LaunchMode.externalApplication); } catch (_) {}
+    }
+    if (!mounted) return;
+    // Page non ouverte : le paiement existe déjà, le bouton « Reprendre »
+    // rouvre le même au lieu d'en créer un autre.
+    setState(() { _gp = p; _gpRevenu = !ouvert; });
+    if (!ouvert) {
+      _showSnack(tr(context, "Impossible d'ouvrir la page de paiement. Vérifie qu'un navigateur est installé."),
+          isError: true);
+      return;
+    }
+    _suivrePaiement();
+  }
+
+  void _suivrePaiement() {
+    _gpEssais = 0;
+    _gpMinuteur?.cancel();
+    _gpMinuteur = Timer.periodic(const Duration(seconds: 4), (_) {
+      if (++_gpEssais <= _gpEssaisMax) { _verifierGeniusPay(); return; }
+      _gpMinuteur?.cancel();
+      if (!mounted || _gp == null) return;
+      setState(() => _gpRevenu = true);
+      _showSnack(tr(context, "Toujours pas de confirmation. Si tu as payé, ton Premium s'activera dès que l'opérateur confirmera : tu recevras une notification."));
+    });
+  }
+
+  /// Rouvre la page là où l'abonné s'était arrêté. Même lien, même paiement :
+  /// rien ne peut être débité deux fois.
+  Future<void> _reprendrePaiement() async {
+    final p = _gp;
+    if (p == null || _gpOuverture) return;
+    if (!p.valable) {
+      _oublierPaiement();
+      return _payerParGeniusPay(plan: p.plan);
+    }
+    setState(() => _gpOuverture = true);
+    try {
+      await _ouvrirPagePaiement(p);
+    } finally {
+      if (mounted) setState(() => _gpOuverture = false);
+    }
+  }
+
+  /// Laisse ce paiement de côté et revient au bouton « Payer ».
+  Future<void> _nouveauPaiement() async {
+    if (_gpEnCours) {
+      final sur = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(tr(ctx, "Faire un nouveau paiement ?")),
+          content: Text(tr(ctx, "Un paiement attend encore la confirmation de l'opérateur. Si tu l'as validé sur ton téléphone, patiente : un nouveau paiement s'ajouterait au premier.")),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(tr(ctx, "Patienter"))),
+            TextButton(
+              key: const Key('confirmer-nouveau-paiement'),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(tr(ctx, "Nouveau paiement"))),
+          ],
+        ),
+      );
+      if (sur != true || !mounted) return;
+    }
+    _oublierPaiement();
+  }
+
+  void _oublierPaiement() {
+    _gpMinuteur?.cancel();
+    PaiementAReprendre.oublier();
+    setState(() { _gp = null; _gpRevenu = false; _gpEnCours = false; });
+  }
+
+  /// À l'ouverture de la page : un paiement commencé plus tôt et resté en
+  /// plan est proposé, s'il l'est toujours pour le serveur.
+  Future<void> _retrouverPaiement() async {
+    if (ref.read(achatIntegreProvider)) return;
+    final p = await PaiementAReprendre.lire();
+    if (p == null || !mounted || _gp != null) return;
+    try {
+      final r = await ref.read(dioProvider).get('/subscriptions/geniuspay/${p.id}');
+      if (!mounted || _gp != null) return;
+      final statut = r.data['statut'] as String? ?? '';
+      if (r.data['premium_active'] == true) {
+        // Payé pendant l'absence : le Premium est déjà là.
+        await PaiementAReprendre.oublier();
+        if (mounted) ref.invalidate(currentSubscriptionProvider);
+      } else if (statut == 'pending' || statut == 'processing') {
+        setState(() { _gp = p; _gpRevenu = true; _gpEnCours = statut == 'processing'; });
+        if (_gpEnCours) _suivrePaiement();
+      } else {
+        await PaiementAReprendre.oublier();
+      }
+    } on DioException catch (e) {
+      // Le paiement d'un autre compte sur ce téléphone, ou effacé.
+      if (e.response?.statusCode == 404) await PaiementAReprendre.oublier();
+    } catch (_) {}
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // De retour de la page de paiement : vérifier sans attendre le minuteur.
-    if (state == AppLifecycleState.resumed && _gpPaiement != null) _verifierGeniusPay();
+    if (state == AppLifecycleState.resumed && _gp != null) {
+      setState(() => _gpRevenu = true);
+      _verifierGeniusPay();
+    }
   }
 
-  Future<void> _verifierGeniusPay() async {
-    final id = _gpPaiement;
+  /// [demande] : l'abonné a touché « vérifier maintenant », il attend une
+  /// réponse même si rien n'a changé.
+  Future<void> _verifierGeniusPay({bool demande = false}) async {
+    final id = _gp?.id;
     if (id == null || !mounted) return;
-    if (++_gpEssais > _gpEssaisMax) {
-      _gpMinuteur?.cancel();
-      setState(() => _gpPaiement = null);
-      _showSnack(tr(context, "Toujours pas de confirmation. Si tu as payé, ton Premium s'activera dès que l'opérateur confirmera : tu recevras une notification."));
-      return;
-    }
     try {
       final r = await ref.read(dioProvider).get('/subscriptions/geniuspay/$id');
-      if (!mounted || _gpPaiement != id) return;
+      if (!mounted || _gp?.id != id) return;
       final statut = r.data['statut'] as String? ?? 'pending';
       if (r.data['premium_active'] == true) {
-        _gpMinuteur?.cancel();
-        setState(() => _gpPaiement = null);
+        _oublierPaiement();
         final expire = DateTime.tryParse(r.data['expire_le'] as String? ?? '')?.toLocal();
         _premiumActifApresPaiement(expire);
-      } else if (const ['failed', 'cancelled', 'expired', 'anomalie'].contains(statut)) {
-        _gpMinuteur?.cancel();
-        setState(() => _gpPaiement = null);
+      } else if (const ['failed', 'cancelled', 'expired', 'refunded', 'anomalie'].contains(statut)) {
+        _oublierPaiement();
         _showSnack(statut == 'anomalie'
             ? tr(context, "Le paiement reçu ne correspond pas à la formule choisie. Notre équipe vérifie et te recontacte.")
             : tr(context, "Le paiement n'a pas abouti. Aucun montant n'a été validé : tu peux réessayer."),
             isError: true);
+      } else {
+        final enCours = statut == 'processing';
+        if (enCours != _gpEnCours) setState(() => _gpEnCours = enCours);
+        if (demande) {
+          _showSnack(tr(context, "Pas encore de confirmation. Cela peut prendre quelques minutes."));
+        }
       }
     } catch (_) {
       // Réseau : on réessaie au prochain tour.
+      if (demande && mounted) {
+        _showSnack(tr(context, "Vérification impossible pour l'instant. Regarde ta connexion, puis réessaie."), isError: true);
+      }
     }
+  }
+
+  /// La carte du paiement à reprendre, ou `null` s'il n'y en a pas.
+  Widget? _carteReprise() {
+    final p = _gp;
+    if (p == null || !_paiementAutomatique) return null;
+    return CartePaiementAReprendre(
+      paiement:    p,
+      revenu:      _gpRevenu,
+      enCours:     _gpEnCours,
+      occupe:      _gpOuverture,
+      onReprendre: _reprendrePaiement,
+      onVerifier:  () => _verifierGeniusPay(demande: true),
+      onNouveau:   _nouveauPaiement,
+    );
   }
 
   /// La confirmation « Premium activé ! », puis la sortie de la page.
@@ -808,12 +942,10 @@ class _ActiverPremiumPageState extends ConsumerState<ActiverPremiumPage>
       return ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          _PaiementAutomatiqueCard(
-            montant:    _fcfaAmountForSelectedPlan,
-            ouverture:  _gpOuverture,
-            enAttente:  _gpPaiement != null,
-            onPayer:    _payerParGeniusPay,
-            onVerifier: _verifierGeniusPay,
+          _carteReprise() ?? _PaiementAutomatiqueCard(
+            montant:   _fcfaAmountForSelectedPlan,
+            ouverture: _gpOuverture,
+            onPayer:   _payerParGeniusPay,
           ),
           const SizedBox(height: 18),
           const _AidePaiementAutomatique(),
@@ -1579,14 +1711,11 @@ class _PaymentRecipientCardState extends State<_PaymentRecipientCard> {
 /// attente d'un administrateur. La preuve manuelle reste en dessous.
 class _PaiementAutomatiqueCard extends StatelessWidget {
   const _PaiementAutomatiqueCard({
-    required this.montant, required this.ouverture, required this.enAttente,
-    required this.onPayer, required this.onVerifier,
+    required this.montant, required this.ouverture, required this.onPayer,
   });
   final int  montant;
   final bool ouverture;
-  final bool enAttente;
   final VoidCallback onPayer;
-  final VoidCallback onVerifier;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -1607,27 +1736,13 @@ class _PaiementAutomatiqueCard extends StatelessWidget {
       Text(tr(context, "Tu paies par Mobile Money sur la page sécurisée de notre prestataire GeniusPay, et ton Premium s'active dès la confirmation."),
         style: TextStyle(color: context.cl.textS, fontSize: 13, height: 1.4)),
       const SizedBox(height: 14),
-      if (enAttente) ...[
-        Row(children: [
-          const SizedBox(width: 16, height: 16,
-            child: CircularProgressIndicator(strokeWidth: 2)),
-          const SizedBox(width: 10),
-          Expanded(child: Text(tr(context, "En attente de la confirmation du paiement…"),
-            style: TextStyle(color: context.cl.textP, fontSize: 13))),
-        ]),
-        const SizedBox(height: 12),
-        _BoutonSecondaire(
-          icone:   Icons.refresh_rounded,
-          libelle: tr(context, "J'ai payé : vérifier maintenant"),
-          onTap:   onVerifier),
-      ] else
-        _SubmitButton(
-          label:     tr(context, "Payer {arg0} FCFA", [montantExact(montant)]),
-          icon:      Icons.lock_rounded,
-          isLoading: ouverture,
-          enabled:   !ouverture,
-          onTap:     onPayer,
-        ),
+      _SubmitButton(
+        label:     tr(context, "Payer {arg0} FCFA", [montantExact(montant)]),
+        icon:      Icons.lock_rounded,
+        isLoading: ouverture,
+        enabled:   !ouverture,
+        onTap:     onPayer,
+      ),
     ]),
   );
 }
@@ -2246,6 +2361,9 @@ class _PaywallPage extends StatelessWidget {
   /// présenter l'offre comme à un nouveau venu.
   final bool dejaPremium;
   final DateTime? premiumJusquau;
+
+  /// Un paiement commencé et pas terminé : proposé avant l'offre.
+  final Widget? reprise;
   final bool essaiUtilise;
 
   /// Le parcours « code promo » (compte partenaire) est proposé : APK seul.
@@ -2260,6 +2378,7 @@ class _PaywallPage extends StatelessWidget {
     this.canalStore = false,
     this.dejaPremium = false,
     this.premiumJusquau,
+    this.reprise,
     this.essaiUtilise = false,
     required this.monthlyPrice,
     required this.annualPrice,
@@ -2313,6 +2432,10 @@ class _PaywallPage extends StatelessWidget {
                 child: Column(children: [
                   if (dejaPremium) ...[
                     _BandeauDejaPremium(jusquau: premiumJusquau),
+                    const SizedBox(height: 20),
+                  ],
+                  if (reprise != null) ...[
+                    reprise!,
                     const SizedBox(height: 20),
                   ],
                   _buildFeatures(context),
@@ -2420,7 +2543,8 @@ class _PaywallPage extends StatelessWidget {
                   // C'est le canal qui décide du texte des CGU : la version
                   // des boutiques ne publie pas l'article consacré à
                   // l'activation par code partenaire, absente de ce build.
-                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Wrap(alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center, children: [
                     _LienLegal(
                       libelle: tr(context, "CGU"),
                       onTap: () => PagesLegales.ouvrir(
@@ -2471,9 +2595,9 @@ class _PaywallPage extends StatelessWidget {
           child: Row(mainAxisSize: MainAxisSize.min, children:  [
             Icon(Icons.workspace_premium_rounded, color: Colors.white, size: 14),
             SizedBox(width: 6),
-            Text(tr(context, "PRONOSTICS PREMIUM"), style: TextStyle(
+            Flexible(child: Text(tr(context, "PRONOSTICS PREMIUM"), style: TextStyle(
               color: Colors.white, fontSize: 11,
-              fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+              fontWeight: FontWeight.w700, letterSpacing: 1.2))),
           ]),
         ).animate().fadeIn(duration: 400.ms).slideY(begin: -0.1, end: 0),
         const SizedBox(height: 16),
@@ -2552,14 +2676,16 @@ class _PaywallPage extends StatelessWidget {
   }
 
   Widget _buildPlanLabel() {
-    return Row(children: [
+    return LayoutBuilder(builder: (_, c) => Row(children: [
       Expanded(child: Divider(color: Colors.white12, height: 1)),
-       Padding(
+      // Le texte passe à la ligne avant de pousser les deux traits dehors.
+      Container(
+        constraints: BoxConstraints(maxWidth: c.maxWidth - 40),
         padding: EdgeInsets.symmetric(horizontal: 12),
-        child: Text(trCurrent("CHOISISSEZ VOTRE OPTION"), style: TextStyle(
+        child: Text(trCurrent("CHOISISSEZ VOTRE OPTION"), textAlign: TextAlign.center, style: TextStyle(
           color: Colors.white38, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1))),
       Expanded(child: Divider(color: Colors.white12, height: 1)),
-    ]);
+    ]));
   }
 }
 
@@ -3089,7 +3215,8 @@ class _PaywallCTA extends StatelessWidget {
     return GestureDetector(
       onTap: () { HapticFeedback.mediumImpact(); onTap(); },
       child: Container(
-        width: double.infinity, height: 58,
+        constraints: const BoxConstraints(minHeight: 58, minWidth: double.infinity),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: isCode
@@ -3101,10 +3228,11 @@ class _PaywallCTA extends StatelessWidget {
             color: color.withValues(alpha: 0.4),
             blurRadius: 20, offset: const Offset(0, 6))]),
         child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Text(
+          Flexible(child: Text(
             label,
+            textAlign: TextAlign.center,
             style: const TextStyle(
-              color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+              color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700))),
           const SizedBox(width: 8),
           const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 20),
         ]),

@@ -2230,5 +2230,16 @@
   "Le code n'a pas pu être envoyé. Réessaie dans un instant.": "The code couldn't be sent. Try again in a moment.",
   "Le code n'a pas pu être vérifié. Réessaie dans un instant.": "The code couldn't be verified. Try again in a moment.",
   "Ton adresse e-mail n'a pas changé : le code n'a pas été saisi.": "Your email address hasn't changed: the code wasn't entered.",
-  "Un code sera envoyé à cette adresse pour la confirmer.": "A code will be sent to this address to confirm it."
+  "Un code sera envoyé à cette adresse pour la confirmer.": "A code will be sent to this address to confirm it.",
+  "Ton paiement n'est pas terminé": "Your payment isn't finished",
+  "Nous n'avons pas encore reçu de confirmation. Reprends là où tu t'es arrêté. Si tu viens de payer, patiente un instant : ton Premium s'active tout seul.": "We haven't received a confirmation yet. Pick up where you left off. If you've just paid, wait a moment: your Premium activates by itself.",
+  "Si tu as validé le paiement sur ton téléphone, ton Premium s'active tout seul. Sinon, reprends là où tu t'es arrêté.": "If you approved the payment on your phone, your Premium activates by itself. Otherwise, pick up where you left off.",
+  "Reprendre le paiement": "Resume payment",
+  "Faire un nouveau paiement": "Start a new payment",
+  "Faire un nouveau paiement ?": "Start a new payment?",
+  "Un paiement attend encore la confirmation de l'opérateur. Si tu l'as validé sur ton téléphone, patiente : un nouveau paiement s'ajouterait au premier.": "A payment is still waiting for the operator's confirmation. If you approved it on your phone, wait: a new payment would be charged on top of the first one.",
+  "Patienter": "Wait",
+  "Nouveau paiement": "New payment",
+  "Pas encore de confirmation. Cela peut prendre quelques minutes.": "No confirmation yet. It can take a few minutes.",
+  "Vérification impossible pour l'instant. Regarde ta connexion, puis réessaie.": "Can't check right now. Check your connection, then try again."
 }

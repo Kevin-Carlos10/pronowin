@@ -11,6 +11,7 @@ import 'package:pronowin/core/network/dio_client.dart';
 import 'package:pronowin/features/abonnement/domain/tarifs_premium.dart';
 import 'package:pronowin/features/abonnement/presentation/pages/activer_premium_page.dart';
 import 'package:pronowin/features/abonnement/presentation/providers/subscription_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Paiement Mobile Money automatique (GeniusPay, 13 octobre 2026).
 ///
@@ -61,6 +62,7 @@ void main() {
   late List<MethodCall> lancements;
   setUp(() {
     lancements = [];
+    SharedPreferences.setMockInitialValues({});
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('plugins.flutter.io/url_launcher'), (appel) async {
         if (appel.method == 'launch') lancements.add(appel);
