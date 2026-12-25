@@ -48,12 +48,11 @@ class FCMService {
     // (« Être notifié »), la question vient maintenant avec son explication,
     // au moment où elle a un sens — suivre un match, activer une alerte
     // (demande_notifications.dart).
-    final settings = await _fcm.getNotificationSettings();
-
-    if (settings.authorizationStatus == AuthorizationStatus.denied) {
-      debugPrint('[FCM] Permission refusée');
-      return;
-    }
+    //
+    // Et l'initialisation continue sans elle (25 décembre 2026) : sur Android
+    // 13 et plus, un téléphone à qui rien n'a encore été demandé répond
+    // « refusé ». S'arrêter là laissait l'application sourde jusqu'au
+    // prochain démarrage quand la personne acceptait ensuite.
 
     // Sur iPhone, une notification reçue app ouverte n'est affichée par iOS
     // que si on le lui demande. Sans ces options, rien ne s'affichait : la

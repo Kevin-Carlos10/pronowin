@@ -66,6 +66,10 @@ class MainActivity : FlutterFragmentActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.pronowin.app/reglages")
             .setMethodCallHandler { appel, reponse ->
                 when (appel.method) {
+                    // Android 13 et plus : les notifications demandent une
+                    // autorisation (reglages_systeme.dart).
+                    "autorisationADemander" ->
+                        reponse.success(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
                     "ouvrirNotifications" -> {
                         val intention = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
