@@ -13,6 +13,9 @@ import { publierResumes } from './services/resumes_match.service';
 import { publierAvantMatchs } from './services/avant_matchs.service';
 import { annoncerCompositions } from './services/alertes_compositions.service';
 import { surveillerCouvertures } from './services/couverture.service';
+import {
+  signalerLendemainSansProno, INTERVALLE_CONTROLE_MS as INTERVALLE_SANS_PRONO_MS,
+} from './services/alerte_sans_prono.service';
 
 /**
  * Les tâches planifiées, hors du serveur HTTP (constat P1 de l'audit du
@@ -183,6 +186,17 @@ export function demarrerTaches(): () => void {
   logger.info(
     `Alerte achats non activés — contrôle toutes les ${SEUIL_ATTENTE_HEURES} h`,
   );
+
+  // ─── DEMAIN SANS PRONOSTIC GRATUIT (26 décembre 2026) ─────────────────────
+  // Le soir seulement ; la base retient le lendemain déjà signalé
+  // (alerte_sans_prono.service.ts). Hors du bloc football, comme l'alerte
+  // ci-dessus : elle vaut surtout les jours où quelque chose manque.
+  const runSansProno = () => {
+    suivre('alerte_sans_prono', () => signalerLendemainSansProno(), ({ raison }) => raison)
+      .catch((err: Error) => logger.error('[SansProno] Erreur', { message: err.message }));
+  };
+  programmer(setTimeout(runSansProno, 4 * 60_000));
+  programmer(setInterval(runSansProno, INTERVALLE_SANS_PRONO_MS));
 
   // ─── PUBLICATIONS ET NOTIFICATIONS PROGRAMMÉES ────────────────────────────
   // Hors du bloc football, pour la même raison que l'alerte ci-dessus : une
