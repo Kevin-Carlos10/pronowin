@@ -1,12 +1,28 @@
 import { Request, Response } from 'express';
 import { AuthRequest } from '../middleware/auth.middleware';
-import { creerPaiement, etatPaiement, traiterWebhook } from '../services/geniuspay.service';
+import { creerPaiement, etatPaiement, moyensParPays, traiterWebhook } from '../services/geniuspay.service';
 import { repondreErreur } from '../utils/erreurs';
 import { journal } from '../utils/logger';
 
-/** Ouvre un paiement Mobile Money et renvoie l'adresse de la page GeniusPay. */
+/** Les pays et opérateurs proposés avant la page GeniusPay. */
+export const moyens = async (_req: AuthRequest, res: Response) => {
+  try { res.json(await moyensParPays()); }
+  catch (e: any) { repondreErreur(res, e); }
+};
+
+/** Un champ texte facultatif du corps, jamais un objet ni un tableau. */
+const texte = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 40) : undefined);
+
+/**
+ * Ouvre un paiement Mobile Money et renvoie l'adresse à ouvrir : celle de
+ * l'opérateur choisi, sinon la page GeniusPay.
+ */
 export const creer = async (req: AuthRequest, res: Response) => {
-  try { res.status(201).json(await creerPaiement(req.userId!, String(req.body?.plan ?? ''))); }
+  try {
+    res.status(201).json(await creerPaiement(req.userId!, String(req.body?.plan ?? ''), {
+      pays: texte(req.body?.pays), telephone: texte(req.body?.telephone), moyen: texte(req.body?.moyen),
+    }));
+  }
   catch (e: any) { repondreErreur(res, e); }
 };
 

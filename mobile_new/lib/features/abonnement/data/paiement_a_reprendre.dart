@@ -10,7 +10,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// téléphone : il survit à la fermeture de la page, et de l'application.
 class PaiementAReprendre {
   final String id;
-  final Uri lien;
+  /// La page à rouvrir. `null` : l'opérateur a envoyé la demande sur le
+  /// téléphone de l'abonné, il n'y a rien à ouvrir.
+  final Uri? lien;
   /// premium_monthly | premium_annual
   final String plan;
   final int montant;
@@ -36,7 +38,7 @@ class PaiementAReprendre {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_cle, jsonEncode({
-        'id': id, 'lien': lien.toString(), 'plan': plan, 'montant': montant,
+        'id': id, 'lien': lien?.toString(), 'plan': plan, 'montant': montant,
         'ouvert_le': ouvertLe.toIso8601String(),
       }));
     } catch (_) {
@@ -52,7 +54,7 @@ class PaiementAReprendre {
       final j = jsonDecode(texte) as Map<String, dynamic>;
       final p = PaiementAReprendre(
         id: j['id'] as String,
-        lien: Uri.parse(j['lien'] as String),
+        lien: j['lien'] == null ? null : Uri.parse(j['lien'] as String),
         plan: j['plan'] as String,
         montant: j['montant'] as int,
         ouvertLe: DateTime.parse(j['ouvert_le'] as String),

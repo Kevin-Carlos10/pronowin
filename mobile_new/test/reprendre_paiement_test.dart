@@ -29,8 +29,10 @@ class _Serveur implements HttpClientAdapter {
   bool coupe = false;
   int _n = 0;
 
-  /// Les questions posées sur un paiement, sans les autres lectures de la page.
-  Iterable<String> get paiements => requetes.where((r) => r.contains('geniuspay'));
+  /// Les questions posées sur un paiement, sans les autres lectures de la page
+  /// (la liste des opérateurs n'en est pas une).
+  Iterable<String> get paiements =>
+      requetes.where((r) => r.contains('geniuspay') && !r.endsWith('/moyens'));
   int get ouvertures => requetes.where((r) => r.startsWith('POST')).length;
 
   @override
@@ -107,6 +109,7 @@ void main() {
           'premium_price_monthly_fcfa': 6000, 'premium_price_annual_fcfa': 54000,
         }),
         isStoreBuildProvider.overrideWithValue(store),
+        compteConnecte(),
         iapReadyProvider.overrideWith((ref) async => true),
         iapProductsProvider.overrideWithValue(const []),
         iapServiceProvider.overrideWithValue(IapService(Dio())),

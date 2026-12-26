@@ -26,6 +26,7 @@ r.post('/iap/google-notifications', IAP.googleNotifications);
 // fait que déclencher une relecture du paiement chez GeniusPay.
 r.post('/geniuspay/webhook', GP.webhook);
 r.post('/geniuspay',      authMiddleware, requireProfileComplete, GP.creer);
+r.get ('/geniuspay/moyens', authMiddleware, GP.moyens); // avant « :id »
 r.get ('/geniuspay/:id',  authMiddleware, GP.etat);
 
 // Utilisateur

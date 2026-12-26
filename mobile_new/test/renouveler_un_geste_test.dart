@@ -4,10 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pronowin/core/config/distribution_channel.dart';
+import 'package:pronowin/core/network/dio_client.dart';
 import 'package:pronowin/features/abonnement/data/iap_service.dart';
 import 'package:pronowin/features/abonnement/presentation/pages/activer_premium_page.dart';
 import 'package:pronowin/features/abonnement/presentation/providers/iap_provider.dart';
 import 'package:pronowin/features/abonnement/presentation/providers/subscription_provider.dart';
+
+import 'aides/banc_ecran.dart' show compteConnecte;
 
 /// Renouveler en un geste (23 novembre 2026) : le rappel d'échéance porte la
 /// formule de l'abonné, et l'écran s'ouvre sur son paiement — plus sur
@@ -26,6 +29,8 @@ void main() {
           'premium_price_monthly_fcfa': 6000, 'premium_price_annual_fcfa': 54000,
         }),
         isStoreBuildProvider.overrideWithValue(store),
+        compteConnecte(),
+        dioProvider.overrideWithValue(Dio()),
         iapReadyProvider.overrideWith((ref) async => true),
         iapProductsProvider.overrideWithValue(const []),
         iapServiceProvider.overrideWithValue(IapService(Dio())),

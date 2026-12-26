@@ -233,10 +233,14 @@ class _ServeurBanc implements HttpClientAdapter {
 }
 
 /// [favoris] : un autre carnet de matchs suivis que le carnet vide.
+/// Un compte connecté, sans Firebase ni serveur.
+Override compteConnecte([UserEntity? utilisateur]) =>
+    authProvider.overrideWith((ref) => _Connecte(ref, utilisateur ?? utilisateurGratuit));
+
 /// [utilisateur] : un autre compte connecté que [utilisateurGratuit].
 List<Override> donneesCommunes({FavorisNotifier Function()? favoris, UserEntity? utilisateur}) => [
       dioProvider.overrideWithValue(Dio()..httpClientAdapter = _ServeurBanc()),
-      authProvider.overrideWith((ref) => _Connecte(ref, utilisateur ?? utilisateurGratuit)),
+      compteConnecte(utilisateur),
       favorisProvider.overrideWith(favoris ?? _AucunFavori.new),
       isOnlineProvider.overrideWithValue(true),
       unreadCountProvider.overrideWithValue(3),

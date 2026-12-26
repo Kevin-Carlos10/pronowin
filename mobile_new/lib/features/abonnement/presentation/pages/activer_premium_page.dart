@@ -33,6 +33,8 @@ import '../../../compte/presentation/pages/compte_page.dart' show rafraichirDonn
 import '../../../../shared/utils/retour.dart';
 import '../widgets/confirmation_premium_active.dart';
 import '../widgets/carte_paiement_a_reprendre.dart';
+import '../widgets/choix_paiement.dart';
+import '../../data/moyens_paiement.dart';
 import '../../data/paiement_a_reprendre.dart';
 import '../../../../core/config/pages_legales.dart';
 import '../../../../core/network/dio_client.dart';
@@ -332,6 +334,9 @@ class _ActiverPremiumPageState extends ConsumerState<ActiverPremiumPage>
     // cela, un écran ouvert sans `subData` resterait figé sur « momentanément
     // indisponible » alors que la réponse est déjà là.
     ref.watch(currentSubscriptionProvider);
+    // Demandés dès l'offre : la liste est là quand l'abonné arrive au paiement.
+    // Jamais sur iPhone, où l'achat intégré est le seul paiement.
+    if (_paiementAutomatique) ref.watch(moyensPaiementProvider);
 
     ref.listen<SubmitProofState>(submitProofProvider, (_, state) {
       if (state is ProofSubmitted) {
@@ -482,6 +487,12 @@ class _ActiverPremiumPageState extends ConsumerState<ActiverPremiumPage>
   bool get _paiementAutomatique =>
       !ref.read(achatIntegreProvider) && _tarifs.paiementAutomatique;
 
+  /// Le numéro du compte, proposé pour payer ; l'abonné peut le changer.
+  String? get _telephoneCompte {
+    final session = ref.read(authProvider);
+    return session is AuthAuthenticated ? session.user.phoneNumber : null;
+  }
+
   bool    _gpOuverture = false;
 
   /// Le paiement ouvert et pas encore confirmé. Il reste proposé tant qu'il
@@ -500,15 +511,21 @@ class _ActiverPremiumPageState extends ConsumerState<ActiverPremiumPage>
   /// le relais et l'abonné est prévenu par notification.
   static const _gpEssaisMax = 150;
 
-  Future<void> _payerParGeniusPay({String? plan}) async {
+  /// [demande] : le pays, le numéro et l'opérateur choisis sur cet écran.
+  Future<void> _payerParGeniusPay({String? plan, DemandePaiement? demande}) async {
     setState(() => _gpOuverture = true);
     try {
       final formule = plan ?? _planIdForSelectedPlan;
       final r = await ref.read(dioProvider).post('/subscriptions/geniuspay',
-          data: {'plan': formule});
+          data: {'plan': formule, ...?demande?.corps},
+          // L'opérateur peut être lent, et le serveur passe ensuite par la
+          // page GeniusPay s'il refuse. Abandonner avant lui laisserait
+          // l'abonné rouvrir un second paiement.
+          options: Options(receiveTimeout: const Duration(seconds: 45)));
+      final lien = r.data['checkout_url'] as String?;
       final p = PaiementAReprendre(
         id:       r.data['id'] as String,
-        lien:     Uri.parse(r.data['checkout_url'] as String),
+        lien:     lien == null ? null : Uri.parse(lien),
         plan:     formule,
         montant:  (r.data['montant'] as num?)?.toInt() ?? _fcfaAmountForSelectedPlan,
         ouvertLe: DateTime.now(),
@@ -517,6 +534,9 @@ class _ActiverPremiumPageState extends ConsumerState<ActiverPremiumPage>
       // l'application pendant que l'abonné paie. Sans l'attendre : le stockage
       // du téléphone ne doit jamais retarder le paiement.
       unawaited(p.garder());
+      if (mounted && r.data['repli'] == true && demande?.moyen != null) {
+        await _prevenirRepli(demande!.moyen!.nom);
+      }
       if (mounted) await _ouvrirPagePaiement(p);
     } on DioException catch (e) {
       if (mounted) {
@@ -531,13 +551,34 @@ class _ActiverPremiumPageState extends ConsumerState<ActiverPremiumPage>
     }
   }
 
+  /// L'opérateur choisi n'a pas pu être ouvert : dit avant d'arriver sur une
+  /// page qui redemande un moyen de paiement.
+  Future<void> _prevenirRepli(String operateur) => showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(tr(ctx, "{arg0} n'est pas disponible", [operateur])),
+      content: Text(tr(ctx, "Rien n'a été débité. Choisis un autre moyen de paiement sur la page de GeniusPay.")),
+      actions: [
+        TextButton(
+          key: const Key('continuer-geniuspay'),
+          onPressed: () => Navigator.pop(ctx),
+          child: Text(tr(ctx, "Continuer"))),
+      ],
+    ),
+  );
+
   Future<void> _ouvrirPagePaiement(PaiementAReprendre p) async {
+    final lien = p.lien;
+    if (lien == null) {
+      setState(() { _gp = p; _gpRevenu = false; });
+      return _suivrePaiement();
+    }
     var ouvert = false;
     try {
-      ouvert = await launchUrl(p.lien, mode: LaunchMode.inAppBrowserView);
+      ouvert = await launchUrl(lien, mode: LaunchMode.inAppBrowserView);
     } catch (_) {}
     if (!ouvert) {
-      try { ouvert = await launchUrl(p.lien, mode: LaunchMode.externalApplication); } catch (_) {}
+      try { ouvert = await launchUrl(lien, mode: LaunchMode.externalApplication); } catch (_) {}
     }
     if (!mounted) return;
     // Page non ouverte : le paiement existe déjà, le bouton « Reprendre »
@@ -939,13 +980,17 @@ class _ActiverPremiumPageState extends ConsumerState<ActiverPremiumPage>
     // revient de lui-même si le serveur ne propose plus GeniusPay — personne
     // ne reste sans moyen de payer.
     if (_paiementAutomatique) {
+      final moyens = ref.watch(moyensPaiementProvider);
       return ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          _carteReprise() ?? _PaiementAutomatiqueCard(
-            montant:   _fcfaAmountForSelectedPlan,
-            ouverture: _gpOuverture,
-            onPayer:   _payerParGeniusPay,
+          _carteReprise() ?? ChoixPaiement(
+            montant:         _fcfaAmountForSelectedPlan,
+            pays:            moyens.valueOrNull,
+            chargement:      moyens.isLoading,
+            telephoneCompte: _telephoneCompte,
+            occupe:          _gpOuverture,
+            onPayer:         (d) => _payerParGeniusPay(demande: d),
           ),
           const SizedBox(height: 18),
           const _AidePaiementAutomatique(),
@@ -1704,49 +1749,6 @@ class _PaymentRecipientCardState extends State<_PaymentRecipientCard> {
 /// retrouvait devant un bouton définitivement désactivé, sans personne à qui
 /// s'adresser. C'est le pire moment possible pour un cul-de-sac : l'argent est
 /// déjà parti.
-/// Paiement Mobile Money automatique (GeniusPay, 13 octobre 2026).
-///
-/// L'abonné paie sur la page GeniusPay et le Premium s'active dès que le
-/// serveur a confirmé le paiement auprès de GeniusPay — sans capture ni
-/// attente d'un administrateur. La preuve manuelle reste en dessous.
-class _PaiementAutomatiqueCard extends StatelessWidget {
-  const _PaiementAutomatiqueCard({
-    required this.montant, required this.ouverture, required this.onPayer,
-  });
-  final int  montant;
-  final bool ouverture;
-  final VoidCallback onPayer;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(18),
-    decoration: BoxDecoration(
-      color: context.cl.surface,
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: AppColors.primary.withValues(alpha: 0.35)),
-    ),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Row(children: [
-        const Icon(Icons.bolt_rounded, color: AppColors.primary, size: 20),
-        const SizedBox(width: 8),
-        Expanded(child: Text(tr(context, "Paiement Mobile Money, activation immédiate"),
-          style: TextStyle(color: context.cl.textP, fontSize: 15, fontWeight: FontWeight.w700))),
-      ]),
-      const SizedBox(height: 6),
-      Text(tr(context, "Tu paies par Mobile Money sur la page sécurisée de notre prestataire GeniusPay, et ton Premium s'active dès la confirmation."),
-        style: TextStyle(color: context.cl.textS, fontSize: 13, height: 1.4)),
-      const SizedBox(height: 14),
-      _SubmitButton(
-        label:     tr(context, "Payer {arg0} FCFA", [montantExact(montant)]),
-        icon:      Icons.lock_rounded,
-        isLoading: ouverture,
-        enabled:   !ouverture,
-        onTap:     onPayer,
-      ),
-    ]),
-  );
-}
-
 /// Le recours quand un paiement automatique ne s'active pas : écrire au
 /// support, avec ce qu'il faut pour retrouver le paiement chez GeniusPay.
 class _AidePaiementAutomatique extends StatelessWidget {

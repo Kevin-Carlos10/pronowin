@@ -13,6 +13,8 @@ import 'package:pronowin/features/abonnement/presentation/pages/activer_premium_
 import 'package:pronowin/features/abonnement/presentation/providers/subscription_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'aides/banc_ecran.dart' show compteConnecte;
+
 /// Paiement Mobile Money automatique (GeniusPay, 13 octobre 2026).
 ///
 /// Quand le serveur le propose à ce compte, le canal direct offre de payer
@@ -79,6 +81,7 @@ void main() {
       overrides: [
         currentSubscriptionProvider.overrideWith((ref) async => publie(auto: auto)),
         isStoreBuildProvider.overrideWithValue(false),
+        compteConnecte(),
         submitProofProvider.overrideWith((ref) => SubmitProofNotifier(Dio())),
         dioProvider.overrideWithValue(Dio()..httpClientAdapter = serveur),
       ],

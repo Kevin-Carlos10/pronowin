@@ -41,7 +41,8 @@ class CartePaiementAReprendre extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final interrompu = revenu && !enCours;
+    final surTelephone = paiement.lien == null;
+    final interrompu = revenu && !enCours && !surTelephone;
     return Container(
       key: const Key('paiement-a-reprendre'),
       padding: const EdgeInsets.all(18),
@@ -74,10 +75,12 @@ class CartePaiementAReprendre extends StatelessWidget {
         Text(
           interrompu
               ? tr(context, "Nous n'avons pas encore reçu de confirmation. Reprends là où tu t'es arrêté. Si tu viens de payer, patiente un instant : ton Premium s'active tout seul.")
+              : surTelephone
+              ? tr(context, "Une demande de paiement arrive sur ton téléphone. Valide-la avec ton code secret : ton Premium s'active tout seul.")
               : tr(context, "Si tu as validé le paiement sur ton téléphone, ton Premium s'active tout seul. Sinon, reprends là où tu t'es arrêté."),
           style: TextStyle(color: context.cl.textS, fontSize: 13, height: 1.4)),
         const SizedBox(height: 14),
-        PwButton(
+        if (!surTelephone) PwButton(
           key: const Key('reprendre-paiement'),
           label: tr(context, "Reprendre le paiement"),
           icon: Icons.lock_rounded,

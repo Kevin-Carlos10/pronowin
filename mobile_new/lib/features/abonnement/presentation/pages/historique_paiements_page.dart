@@ -60,6 +60,9 @@ String nomOperateur(String code) => switch (code) {
   'wave'         => 'Wave',
   'mtn_money'    => 'MTN MoMo',
   'coris_money'  => 'Coris Money',
+  'mpesa'        => 'M-Pesa',
+  'paiementpro'  => 'PaiementPro',
+  'pawapay'      => 'PawaPay',
   _ => code.split('_').where((m) => m.isNotEmpty)
       .map((m) => '${m[0].toUpperCase()}${m.substring(1)}').join(' '),
 };

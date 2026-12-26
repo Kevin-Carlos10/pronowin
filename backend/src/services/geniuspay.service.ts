@@ -6,6 +6,9 @@ import { journal } from '../utils/logger';
 import {
   PREMIUM_PRICE_FCFA_ANNUAL, PREMIUM_PRICE_FCFA_MONTHLY, SubscriptionService,
 } from './subscription.service';
+import {
+  numeroDuPays, paysProposes, telephoneNormalise, trouverMoyen, type ChoixDirect,
+} from './moyens_paiement.service';
 
 /**
  * Paiement Mobile Money par GeniusPay (13 octobre 2026).
@@ -101,7 +104,7 @@ function statutDe(brut: unknown): string {
 }
 
 /**
- * Les deux appels à GeniusPay. Un objet plutôt que des fonctions isolées :
+ * Les appels à GeniusPay. Un objet plutôt que des fonctions isolées :
  * les bancs les remplacent sans toucher au réseau.
  */
 export const geniusPayHttp = {
@@ -117,6 +120,13 @@ export const geniusPayHttp = {
     });
     return r.data?.data ?? r.data;
   },
+  /** Les opérateurs ouverts, pays par pays. */
+  async operateurs(cfg: ConfigGeniusPay): Promise<any> {
+    const r = await axios.get(`${URL_API_GENIUSPAY}/pawapay/providers`, {
+      headers: entetes(cfg), timeout: 8_000,
+    });
+    return r.data?.data ?? r.data;
+  },
 };
 
 function entetes(cfg: ConfigGeniusPay) {
@@ -125,6 +135,52 @@ function entetes(cfg: ConfigGeniusPay) {
     'Content-Type': 'application/json', Accept: 'application/json',
   };
 }
+
+// ── Choisir l'opérateur ──────────────────────────────────────────────────────
+
+const lireOperateurs = (cfg: ConfigGeniusPay) => geniusPayHttp.operateurs(cfg);
+
+/** Les pays et opérateurs que l'application propose avant GeniusPay. */
+export async function moyensParPays() {
+  const cfg = configGeniusPay();
+  return { pays: cfg ? await paysProposes(cfg, lireOperateurs) : [] };
+}
+
+export interface DemandePaiement {
+  retour?:    'app' | 'site';
+  /** Pays (ISO 2 lettres) et numéro du compte Mobile Money qui paie. */
+  pays?:      string;
+  telephone?: string;
+  /** L'opérateur choisi dans l'application. Absent : page GeniusPay. */
+  moyen?:     string;
+}
+
+/**
+ * L'opérateur demandé, prêt à être transmis. `null` s'il n'est plus proposé :
+ * l'abonné choisira sur la page GeniusPay. Un numéro qui n'est pas du pays est
+ * refusé ici, avec une phrase claire, plutôt que chez l'opérateur.
+ */
+async function choixDirect(cfg: ConfigGeniusPay, d: DemandePaiement): Promise<ChoixDirect | null> {
+  if (!d.moyen) return null;
+  const pays = String(d.pays ?? '').toUpperCase();
+  const moyen = await trouverMoyen(cfg, lireOperateurs, pays, d.moyen);
+  if (!moyen) return null;
+  const telephone = telephoneNormalise(d.telephone);
+  if (!telephone || !numeroDuPays(telephone, pays)) {
+    throw new ErreurMetier('Ce numéro ne correspond pas au pays choisi. Vérifie-le.', 400);
+  }
+  return { code: moyen.code, pays, telephone, api: moyen.api };
+}
+
+/**
+ * GeniusPay a-t-il refusé la demande, sans rien ouvrir ? Une coupure ou une
+ * erreur 5xx ne le disent pas : l'opérateur a pu recevoir la demande, et en
+ * ouvrir une seconde ferait payer deux fois.
+ */
+const refuse = (e: any) => {
+  const s = Number(e?.response?.status);
+  return s >= 400 && s < 500 && s !== 408 && s !== 429;
+};
 
 // ── Ouvrir un paiement ───────────────────────────────────────────────────────
 
@@ -137,7 +193,7 @@ const OUVERTURES_MAX_PAR_HEURE = 10;
  * suit elle-même le paiement.
  */
 export async function creerPaiement(
-  userId: string, plan: string, opts: { retour?: 'app' | 'site' } = {},
+  userId: string, plan: string, opts: DemandePaiement = {},
 ) {
   const cfg = configGeniusPay();
   const formule = PLANS_GENIUSPAY[plan];
@@ -157,6 +213,10 @@ export async function creerPaiement(
     throw new ErreurMetier('Trop de tentatives de paiement. Réessaie dans une heure.', 429);
   }
 
+  const choix = await choixDirect(cfg, opts);
+  const pays = choix?.pays ?? (/^[A-Z]{2}$/i.test(opts.pays ?? '') ? opts.pays!.toUpperCase() : compte.countryCode);
+  const telephone = choix?.telephone ?? telephoneNormalise(opts.telephone) ?? compte.phoneNumber;
+
   const montant = formule.montant();
   const ligne = await prisma.paiementGeniusPay.create({ data: {
     userId, plan, montant, environnement: cfg.environnement,
@@ -166,38 +226,70 @@ export async function creerPaiement(
     : `${URL_SITE}/paiement/retour?p=${ligne.id}`;
   const nom = [compte.firstName, compte.lastName].filter(Boolean).join(' ') || compte.pseudo;
 
+  const corps = {
+    amount: montant, currency: 'XOF', description: formule.libelle,
+    customer: {
+      name: nom,
+      ...(compte.email ? { email: compte.email } : {}),
+      ...(telephone ? { phone: telephone } : {}),
+      ...(pays ? { country: pays } : {}),
+    },
+    success_url: `${retour}&statut=succes`,
+    error_url:   `${retour}&statut=echec`,
+    metadata: { paiement_id: ligne.id, user_id: userId, plan },
+  };
+
   let d: any;
+  let direct = false;
   try {
-    d = await geniusPayHttp.creer(cfg, {
-      amount: montant, currency: 'XOF', description: formule.libelle,
-      customer: {
-        name: nom,
-        ...(compte.email ? { email: compte.email } : {}),
-        ...(compte.phoneNumber ? { phone: compte.phoneNumber } : {}),
-        ...(compte.countryCode ? { country: compte.countryCode } : {}),
-      },
-      success_url: `${retour}&statut=succes`,
-      error_url:   `${retour}&statut=echec`,
-      metadata: { paiement_id: ligne.id, user_id: userId, plan },
-    });
+    if (choix) {
+      try {
+        d = await geniusPayHttp.creer(cfg, { ...corps, ...choix.api });
+        direct = true;
+      } catch (e: any) {
+        if (!refuse(e)) {
+          // Rien ne dit si l'opérateur a reçu la demande. L'abonné peut encore
+          // la valider sur son téléphone : le paiement reste ouvert, et le
+          // webhook signé le retrouvera par son identifiant.
+          journal.error('[GeniusPay] Réponse perdue chez l\'opérateur', {
+            id: ligne.id, statut: e?.response?.status, message: e?.message });
+          await prisma.paiementGeniusPay.update({ where: { id: ligne.id }, data: { moyen: choix.code } });
+          throw new ErreurMetier("Pas de réponse de l'opérateur. Si une demande arrive sur ton téléphone, valide-la : ton Premium s'activera. Sinon, réessaie dans quelques minutes.", 504);
+        }
+        // L'opérateur n'est pas ouvert ici : la page GeniusPay prend le relais.
+        journal.error('[GeniusPay] Opérateur refusé, page GeniusPay ouverte à la place', {
+          pays: choix.pays, moyen: choix.code, statut: e?.response?.status,
+          code: e?.response?.data?.error?.code });
+      }
+    }
+    if (!direct) d = await geniusPayHttp.creer(cfg, corps);
   } catch (e: any) {
+    if (e instanceof ErreurMetier) throw e;
     await prisma.paiementGeniusPay.update({ where: { id: ligne.id }, data: { statut: 'failed' } });
     journal.error('[GeniusPay] Création refusée', {
       statut: e?.response?.status, code: e?.response?.data?.error?.code, message: e?.message });
     throw new ErreurMetier("Le paiement n'a pas pu être ouvert. Réessaie dans un instant.", 502);
   }
 
-  const lien = d?.checkout_url ?? d?.payment_url;
-  if (!d?.reference || !lien || (d.environment && d.environment !== cfg.environnement)) {
+  // Chez un opérateur, le lien est celui de l'opérateur. Il peut manquer : la
+  // demande est alors arrivée sur le téléphone de l'abonné, il n'y a rien à
+  // ouvrir — et surtout pas un second paiement.
+  const lien = direct ? d?.payment_url ?? d?.checkout_url : d?.checkout_url ?? d?.payment_url;
+  if (!d?.reference || (!lien && !direct) || (d.environment && d.environment !== cfg.environnement)) {
     await prisma.paiementGeniusPay.update({ where: { id: ligne.id }, data: { statut: 'failed' } });
     journal.error('[GeniusPay] Réponse inattendue à la création', {
       reference: d?.reference, environnement: d?.environment, lien: !!lien });
     throw new ErreurMetier("Le paiement n'a pas pu être ouvert. Réessaie dans un instant.", 502);
   }
   await prisma.paiementGeniusPay.update({ where: { id: ligne.id }, data: {
-    reference: String(d.reference), checkoutUrl: String(lien), statut: statutDe(d.status),
+    reference: String(d.reference), checkoutUrl: lien ? String(lien) : null, statut: statutDe(d.status),
+    ...(direct ? { moyen: choix!.code } : {}),
   } });
-  return { id: ligne.id, reference: String(d.reference), checkout_url: String(lien), montant, plan };
+  return {
+    id: ligne.id, reference: String(d.reference), checkout_url: lien ? String(lien) : null, montant, plan,
+    /** Un opérateur était demandé, mais c'est la page GeniusPay qui s'ouvre. */
+    repli: !!opts.moyen && !direct,
+  };
 }
 
 // ── Suivre ───────────────────────────────────────────────────────────────────
@@ -253,8 +345,11 @@ export async function rapprocherPaiement(id: string) {
 
   const d = await geniusPayHttp.lire(cfg, ligne.reference);
   const statut = statutDe(d?.status);
+  // « pawapay » est le prestataire, pas l'opérateur : celui que l'abonné a
+  // choisi dans l'application en dit plus.
+  const moyen = d?.payment_method ?? d?.payment_provider ?? null;
   const details = {
-    moyen:      d?.payment_method ?? d?.payment_provider ?? null,
+    moyen:      !moyen || moyen === 'pawapay' ? ligne.moyen ?? moyen : moyen,
     frais:      Number.isFinite(Number(d?.fees)) ? Math.round(Number(d.fees)) : null,
     montantNet: Number.isFinite(Number(d?.net_amount)) ? Math.round(Number(d.net_amount)) : null,
   };
@@ -270,7 +365,8 @@ export async function rapprocherPaiement(id: string) {
   const ecarts = [
     String(d?.reference) !== ligne.reference && 'référence',
     Math.round(Number(d?.amount)) !== ligne.montant && 'montant',
-    String(d?.currency ?? 'XOF').toUpperCase() !== 'XOF' && 'devise',
+    // Les deux francs CFA ont la même valeur : un abonné du Cameroun paie en XAF.
+    !['XOF', 'XAF'].includes(String(d?.currency ?? 'XOF').toUpperCase()) && 'devise',
     (d?.environment ?? ligne.environnement) !== ligne.environnement && 'environnement',
     ligne.environnement !== cfg.environnement && 'environnement des clés',
   ].filter(Boolean);
@@ -347,6 +443,19 @@ export function signatureValide(
 }
 
 /**
+ * Le paiement dont la référence s'est perdue à la création (coupure pendant
+ * l'appel). GeniusPay renvoie notre identifiant dans `metadata`. Rattacher la
+ * référence n'accorde rien : la relecture vérifie ensuite le montant, la
+ * devise et l'environnement comme pour tout paiement.
+ */
+async function rattacher(id: unknown, reference: string): Promise<{ id: string } | null> {
+  if (typeof id !== 'string') return null;
+  const { count } = await prisma.paiementGeniusPay.updateMany({
+    where: { id, reference: null, statut: 'pending', premiumAccordeLe: null }, data: { reference } });
+  return count === 1 ? { id } : null;
+}
+
+/**
  * Le code HTTP à renvoyer à GeniusPay, et la relecture à mener ensuite.
  *
  * GeniusPay attend une réponse en moins de 5 secondes (guide d'intégration
@@ -373,7 +482,8 @@ export async function traiterWebhook(
   const reference = evenement?.data?.reference;
   if (!reference) return { code: 200 }; // webhook.test, cashout… : rien à rapprocher
   const ligne = await prisma.paiementGeniusPay.findUnique({
-    where: { reference: String(reference) }, select: { id: true } });
+    where: { reference: String(reference) }, select: { id: true } })
+    ?? await rattacher(evenement?.data?.metadata?.paiement_id, String(reference));
   if (!ligne) return { code: 200 };
   // Le contenu du webhook ne sert qu'à savoir *quoi* relire.
   return { code: 200, relecture: rapprocherPaiement(ligne.id) };
