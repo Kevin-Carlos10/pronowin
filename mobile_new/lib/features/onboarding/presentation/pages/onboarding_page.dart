@@ -43,7 +43,7 @@ const _slides = [
     // ni les devises proposées.
     subtitle: 'Pronostics et analyses football',
     bullets: [
-      'Pronostics d\'experts chaque jour',
+      'Pronostics d\'experts, avec leurs résultats',
       'Analyses statistiques exclusives',
       // « Une communaute qui partage ses analyses » : les commentaires sont
       // reserves au Premium (premiumMiddleware sur les trois routes). Promis

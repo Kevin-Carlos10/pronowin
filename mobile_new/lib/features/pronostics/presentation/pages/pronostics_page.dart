@@ -14,11 +14,13 @@ import '../../../../features/auth/presentation/providers/auth_provider.dart';
 import '../../../../features/notifications/presentation/providers/notification_service.dart';
 import '../../../../shared/utils/premium_nav.dart';
 import '../../domain/entities/match_entity.dart';
+import '../../domain/importance_ligues.dart';
 import '../../domain/matchs_recommandes.dart';
 import '../providers/pronostics_provider.dart';
 import '../widgets/match_card_widget.dart';
 import '../widgets/ligne_match_compacte.dart';
 import '../widgets/equipes_suivies.dart';
+import '../widgets/jour_sans_prono.dart';
 import '../../../../shared/widgets/skeletons.dart';
 import '../../../../shared/widgets/bottom_nav_metrics.dart';
 import '../../../../shared/providers/favoris_provider.dart';
@@ -43,55 +45,6 @@ class PronosticsPage extends ConsumerStatefulWidget {
 }
 
 enum _PronosticsTab { all, forYou, favorites, combines, montante }
-
-// ── Importance des championnats ─────────────────────────────────────────────
-// Priorise les grandes compétitions dans l'affichage : sans ça, les sections
-// sont triées par heure de coup d'envoi, et un petit tournoi régional (ex.
-// U21, coupe amicale) peut se retrouver au-dessus de la Champions League ou
-// de la Premier League simplement parce qu'il commence plus tôt.
-const _topTierLeagues = {
-  'uefa champions league',
-  'premier league',
-  'la liga',
-  'serie a',
-  'bundesliga',
-  'ligue 1',
-  'uefa europa league',
-  'world cup',
-  'coupe du monde',
-};
-
-const _secondTierLeagues = {
-  'uefa europa conference league',
-  'championship',
-  'eredivisie',
-  'primeira liga',
-  'copa libertadores',
-  'copa america',
-  'euro championship',
-  'major league soccer',
-  'liga mx',
-  'saudi pro league',
-  'süper lig',
-  'super lig',
-  'scottish premiership',
-  'brasileirão',
-  'campeonato brasileiro',
-};
-
-int _leagueImportance(String league) {
-  final l = league.toLowerCase();
-  final isWomen = l.contains('women') || l.endsWith(' w');
-
-  int tier = 2;
-  if (_topTierLeagues.any((t) => l == t || l.startsWith('$t '))) {
-    tier = 0;
-  } else if (_secondTierLeagues.any((t) => l.contains(t))) {
-    tier = 1;
-  }
-  if (isWomen && tier < 2) tier += 1;
-  return tier;
-}
 
 class _PronosticsPageState extends ConsumerState<PronosticsPage> with EcouteLiens {
   DateTime _selectedDate = DateTime.now();
@@ -185,6 +138,11 @@ class _PronosticsPageState extends ConsumerState<PronosticsPage> with EcouteLien
     }
   }
 
+  Future<void> _rafraichir() async {
+    _relireSections();
+    ref.read(matchesPaginatedProvider.notifier).refresh();
+  }
+
   void _relireSections() {
     ref.invalidate(combinesPubliesProvider);
     ref.invalidate(montantesProvider);
@@ -218,6 +176,20 @@ class _PronosticsPageState extends ConsumerState<PronosticsPage> with EcouteLien
   String _dateFilterStr(DateTime d) => '${d.year.toString().padLeft(4, '0')}-'
       '${d.month.toString().padLeft(2, '0')}-'
       '${d.day.toString().padLeft(2, '0')}';
+
+  void _choisirJour(DateTime d) {
+    setState(() => _selectedDate = d);
+    // Envoyer la date au provider (format YYYY-MM-DD)
+    ref.read(pronosticsFilterProvider.notifier)
+        .update((f) => f.copyWith(dateFilter: _dateFilterStr(d)));
+  }
+
+  void _effacerFiltres() {
+    ref.read(statusFilterProvider.notifier).state = null;
+    ref.read(hasPronosticFilterProvider.notifier).state = false;
+    ref.read(leagueFilterProvider.notifier).state = null;
+    ref.read(oddsRangeFilterProvider.notifier).state = OddsRange.all;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -360,15 +332,7 @@ class _PronosticsPageState extends ConsumerState<PronosticsPage> with EcouteLien
                 selectedDate:    _selectedDate,
                 matchCountByDay: matchCountByDay,
                 scrollController: _dateScrollCtrl,
-                onSelect: (d) {
-                  setState(() => _selectedDate = d);
-                  // Envoyer la date au provider (format YYYY-MM-DD)
-                  final dateStr = '${d.year.toString().padLeft(4,'0')}-'
-                      '${d.month.toString().padLeft(2,'0')}-'
-                      '${d.day.toString().padLeft(2,'0')}';
-                  ref.read(pronosticsFilterProvider.notifier)
-                      .update((f) => f.copyWith(dateFilter: dateStr));
-                },
+                onSelect: _choisirJour,
               ),
               _StatusFilterBar(
                 selected: statusFilter,
@@ -465,6 +429,20 @@ class _PronosticsPageState extends ConsumerState<PronosticsPage> with EcouteLien
                 final hasAnyFilter = statusFilter != null || hasPronosticFilter ||
                     leagueFilter != null || oddsRange != OddsRange.all;
 
+                // Rien à montrer ce jour-là, ou aucun pronostic pour qui ne
+                // veut voir qu'eux : la suite du programme.
+                final seulementPronos = hasPronosticFilter && statusFilter == null &&
+                    leagueFilter == null && oddsRange == OddsRange.all;
+                final jourVide = filtered.isEmpty && (!hasAnyFilter || seulementPronos);
+                // Un jour à venir, des matchs, aucun pronostic. Il faut le savoir
+                // pour le jour entier : les totaux du serveur, ou une liste
+                // chargée jusqu'au bout. Une copie hors connexion ne le dit pas.
+                final sansProno = !hasAnyFilter && pagedState.cacheDe == null &&
+                    (daySummary != null || !pagedState.hasMore) &&
+                    statTotal > 0 && statPronos == 0 &&
+                    !dayAll.any((m) => m.hasPronostic) &&
+                    dayAll.any((m) => m.status == MatchStatus.upcoming);
+
                 if (filtered.isEmpty) {
                   return Column(children: [
                     if (statTotal > 0)
@@ -474,16 +452,19 @@ class _PronosticsPageState extends ConsumerState<PronosticsPage> with EcouteLien
                         onToggleShowOnlyPronos: () => ref
                             .read(hasPronosticFilterProvider.notifier).state = !hasPronosticFilter,
                       ),
-                    Expanded(child: _EmptyView(
-                      date:          _selectedDate,
-                      hasFilter:     hasAnyFilter,
-                      onClearFilter: () {
-                        ref.read(statusFilterProvider.notifier).state = null;
-                        ref.read(hasPronosticFilterProvider.notifier).state = false;
-                        ref.read(leagueFilterProvider.notifier).state = null;
-                        ref.read(oddsRangeFilterProvider.notifier).state = OddsRange.all;
-                      },
-                    )),
+                    Expanded(child: jourVide
+                      ? JourSansProno(
+                          date:           _selectedDate,
+                          estPremium:     isPremium,
+                          matchsDuJour:   seulementPronos ? statTotal : 0,
+                          onToutVoir:     seulementPronos ? _effacerFiltres : null,
+                          onVoirJour:     (d) {
+                            _effacerFiltres();
+                            _choisirJour(_dates.firstWhere((x) => _isSameDay(x, d), orElse: () => d));
+                          },
+                          nombreDeMatchs: (d) => matchCountByDay[_dateFilterStr(d)],
+                          onRefresh:      _rafraichir)
+                      : _EmptyView(onClearFilter: _effacerFiltres)),
                   ]);
                 }
 
@@ -536,10 +517,7 @@ class _PronosticsPageState extends ConsumerState<PronosticsPage> with EcouteLien
 
                 return RefreshIndicator(
                   color: AppColors.primary,
-                  onRefresh: () async {
-                    _relireSections();
-                    ref.read(matchesPaginatedProvider.notifier).refresh();
-                  },
+                  onRefresh: _rafraichir,
                   child: Builder(builder: (context) {
                     // Liste paresseuse.
                     //
@@ -571,13 +549,9 @@ class _PronosticsPageState extends ConsumerState<PronosticsPage> with EcouteLien
                           statusFilter:  statusFilter,
                           leagueFilter:  leagueFilter,
                           oddsRange:     oddsRange,
-                          onClear:       () {
-                            ref.read(statusFilterProvider.notifier).state = null;
-                            ref.read(hasPronosticFilterProvider.notifier).state = false;
-                            ref.read(leagueFilterProvider.notifier).state = null;
-                            ref.read(oddsRangeFilterProvider.notifier).state = OddsRange.all;
-                          },
+                          onClear:       _effacerFiltres,
                         ),
+                      if (sansProno) AvisSansProno(date: _selectedDate),
                       ...tierWidgets,
                       // Footer infinite scroll
                       if (pagedState.isLoadingMore)
@@ -645,7 +619,7 @@ class _PronosticsPageState extends ConsumerState<PronosticsPage> with EcouteLien
     }
     final leagues = byLeague.keys.toList()
       ..sort((a, b) {
-        final tierCmp = _leagueImportance(a).compareTo(_leagueImportance(b));
+        final tierCmp = importanceLigue(a).compareTo(importanceLigue(b));
         if (tierCmp != 0) return tierCmp;
         return byLeague[a]!.first.matchDate
             .compareTo(byLeague[b]!.first.matchDate);
@@ -1311,8 +1285,11 @@ class _TierSectionHeader extends StatelessWidget {
     child: Row(children: [
       Icon(icon, size: 16, color: color),
       const SizedBox(width: 7),
-      Text(label.toUpperCase(), style: TextStyle(
-        color: color, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.6)),
+      // Sur un petit téléphone au texte agrandi, le titre passe à la ligne.
+      ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width - 2 * margeEcran - 90),
+        child: Text(label.toUpperCase(), style: TextStyle(
+          color: color, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.6))),
       const SizedBox(width: 8),
       Expanded(child: Container(height: 1, color: color.withValues(alpha: 0.18))),
       const SizedBox(width: 8),
@@ -2071,7 +2048,7 @@ class _ForYouEmpty extends ConsumerWidget {
           const SizedBox(height: 8),
           Text(enCours > 0
               ? tr(context, "Les pronostics déjà misés n'apparaissent plus ici : ils sont suivis dans ta bankroll.")
-              : tr(context, "Reviens demain : de nouveaux pronostics sont publiés chaque jour."),
+              : tr(context, "Les prochains pronostics s'afficheront ici."),
             style: TextStyle(color: context.cl.textM, fontSize: 12, height: 1.4),
             textAlign: TextAlign.center),
           if (enCours > 0) ...[
@@ -2415,108 +2392,29 @@ class _ErrorView extends StatelessWidget {
   ).animate(value: _apparitionPronos).fadeIn(duration: 350.ms).scale(begin: const Offset(0.92, 0.92), end: const Offset(1, 1), duration: 350.ms, curve: Curves.easeOutBack);
 }
 
+/// Les filtres choisis ne laissent aucun match. Un jour vide sans filtre a son
+/// propre écran : [JourSansProno].
 class _EmptyView extends StatelessWidget {
-  final DateTime date;
-  final bool hasFilter;
   final VoidCallback onClearFilter;
-  const _EmptyView({
-    required this.date,
-    required this.hasFilter,
-    required this.onClearFilter,
-  });
+  const _EmptyView({required this.onClearFilter});
 
   @override
-  Widget build(BuildContext context) {
-    final isToday = _isSameDay(date, DateTime.now());
-    final label   = hasFilter
-        ? tr(context, "Aucun match pour ce filtre")
-        : isToday
-            ? tr(context, "Pas de pronostic aujourd'hui")
-            : tr(context, "Pas de pronostic ce jour");
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 48),
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          // Illustration
-          Stack(alignment: Alignment.center, children: [
-            Container(
-              width: 120, height: 120,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(colors: [
-                  AppColors.primary.withValues(alpha: 0.18),
-                  AppColors.primary.withValues(alpha: 0.0),
-                ]),
-              ),
-            ),
-            Container(
-              width: 88, height: 88,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColors.primary.withValues(alpha: 0.10),
-                border: Border.all(color: AppColors.primary.withValues(alpha: 0.2), width: 1.5),
-              ),
-              child: const Center(
-                child: Text('⚽', style: TextStyle(fontSize: 40)),
-              ),
-            ),
-          ])
-          .animate(value: _apparitionPronos)
-          .scale(begin: const Offset(0.4, 0.4), end: const Offset(1, 1),
-              duration: 600.ms, curve: Curves.easeOutBack)
-          .fadeIn(duration: 400.ms),
-
-          const SizedBox(height: 24),
-
-          Text(label, style: TextStyle(
-            color: context.cl.textP, fontSize: 18, fontWeight: FontWeight.w700),
-            textAlign: TextAlign.center)
-            .animate(delay: 150.ms, value: _apparitionPronos).fadeIn(duration: 300.ms).slideY(begin: 0.15, end: 0),
-
-          const SizedBox(height: 10),
-
-          Text(
-            hasFilter
-              ? tr(context, "Essayez un autre filtre pour découvrir des matchs disponibles.")
-              : isToday
-                ? tr(context, "Nos analystes préparent les meilleures sélections.\nRevenez plus tard !")
-                : tr(context, "Pas de pronostics pour le {arg0}.\nConsultez une autre date.", [DateFormat("d MMMM").format(date)]),
-            style: TextStyle(color: context.cl.textS, fontSize: 13, height: 1.5),
-            textAlign: TextAlign.center)
-            .animate(delay: 230.ms, value: _apparitionPronos).fadeIn(duration: 300.ms),
-
-          const SizedBox(height: 8),
-
-          if (!hasFilter && isToday)
-            Container(
-              margin: const EdgeInsets.only(top: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppColors.primary.withValues(alpha: 0.2), width: 0.5),
-              ),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.arrow_downward_rounded, color: AppColors.primaryLight, size: 14),
-                const SizedBox(width: 6),
-                Text(tr(context, "Tirez vers le bas pour actualiser"),
-                  style: TextStyle(color: context.cl.dore, fontSize: 12, fontWeight: FontWeight.w500)),
-              ]),
-            ).animate(delay: 320.ms, value: _apparitionPronos).fadeIn(duration: 300.ms),
-
-          if (hasFilter) ...[
-            const SizedBox(height: 20),
-            TextButton.icon(
-              onPressed: onClearFilter,
-              icon: const Icon(Icons.filter_alt_off_rounded, size: 16),
-              label:  Text(tr(context, "Effacer le filtre")))
-              .animate(delay: 300.ms, value: _apparitionPronos).fadeIn(duration: 300.ms),
-          ],
-        ]),
-      ),
-    );
-  }
-
-  bool _isSameDay(DateTime a, DateTime b) =>
-      a.year == b.year && a.month == b.month && a.day == b.day;
+  Widget build(BuildContext context) => Center(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 32),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Icon(Icons.filter_alt_off_rounded, size: 34, color: context.cl.textM),
+        const SizedBox(height: 12),
+        Text(tr(context, "Aucun match pour ce filtre"),
+          textAlign: TextAlign.center,
+          style: TextStyle(color: context.cl.textP, fontSize: 18, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        Text(tr(context, "Essayez un autre filtre pour découvrir des matchs disponibles."),
+          textAlign: TextAlign.center,
+          style: TextStyle(color: context.cl.textS, fontSize: 14, height: 1.4)),
+        const SizedBox(height: 14),
+        OutlinedButton(onPressed: onClearFilter, child: Text(tr(context, "Effacer le filtre"))),
+      ]),
+    ),
+  );
 }

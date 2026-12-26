@@ -342,7 +342,7 @@ class _Bienvenue extends StatelessWidget {
     Text(tr(context, "Pronostics et analyses football"), textAlign: TextAlign.center,
       style: TextStyle(color: context.cl.textS, fontSize: 16, height: 1.4)),
     const SizedBox(height: 32),
-    _Ligne(icone: Icons.analytics_rounded, titre: tr(context, "Pronostics d'experts chaque jour")),
+    _Ligne(icone: Icons.analytics_rounded, titre: tr(context, "Pronostics d'experts, avec leurs résultats")),
     _Ligne(icone: Icons.leaderboard_rounded, titre: tr(context, "Compos, statistiques et classements sur chaque match")),
     _Ligne(icone: Icons.notifications_active_rounded, titre: tr(context, "Les buts et les résultats de tes équipes")),
   ]);

@@ -330,7 +330,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Welcome to PronoWin'), findsOneWidget);
-      expect(find.text('Daily expert predictions'), findsOneWidget);
+      expect(find.text('Expert predictions, with their results'), findsOneWidget);
       expect(find.text('Next'), findsOneWidget);
       expect(tester.takeException(), isNull);
       for (var slide = 1; slide < 6; slide++) {
