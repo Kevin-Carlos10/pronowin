@@ -1,443 +1,427 @@
+<% const uiText = typeof tAdmin === 'function' ? tAdmin : text => text; %>
 <!DOCTYPE html>
-<html lang="fr" id="login-html">
+<html lang="<%= typeof adminLanguage === 'string' ? adminLanguage : 'fr' %>" id="login-html">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#141926">
+  <meta name="theme-color" content="#0A0E1A">
   <meta name="robots" content="noindex, nofollow">
   <title>Connexion — PronoWin Admin</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <!-- Anti-flash thème -->
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <script>
-    (function() {
+    (function () {
       var m = localStorage.getItem('pw_mode') || 'dark';
-      var a = localStorage.getItem('pw_accent') || 'orange';
       if (m === 'light') document.getElementById('login-html').classList.add('light');
-      document.getElementById('login-html').setAttribute('data-accent', a);
     })();
   </script>
   <link rel="stylesheet" href="/style.css">
-  <style>
-    /* ── Reset page ── */
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-    body {
-      font-family: 'Inter', sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 1rem;
-      position: relative;
-      overflow: hidden;
-    }
-
-    /* ── Fond animé ── */
-    body::before {
-      content: '';
-      position: fixed; inset: 0;
-      background:
-        radial-gradient(ellipse 80% 60% at 20% 10%,  rgba(var(--primary-rgb), .12) 0%, transparent 60%),
-        radial-gradient(ellipse 60% 50% at 80% 90%,  rgba(var(--primary-rgb), .08) 0%, transparent 60%);
-      pointer-events: none; z-index: 0;
-    }
-
-    /* ── Particules décoratives ── */
-    .login-particle {
-      position: fixed; border-radius: 50%;
-      background: var(--primary); opacity: .04;
-      pointer-events: none; z-index: 0;
-      animation: float linear infinite;
-    }
-    @keyframes float {
-      0%   { transform: translateY(100vh) scale(.5); opacity: 0; }
-      10%  { opacity: .06; }
-      90%  { opacity: .04; }
-      100% { transform: translateY(-20vh) scale(1.2); opacity: 0; }
-    }
-
-    /* ── Card ── */
-    .login-card {
-      position: relative; z-index: 1;
-      width: min(100%, 420px);
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 2.25rem 2rem;
-      box-shadow: 0 20px 60px rgba(0,0,0,.35), 0 0 0 1px rgba(var(--primary-rgb),.06);
-      animation: slideUp .4s cubic-bezier(.16,1,.3,1);
-    }
-    @keyframes slideUp {
-      from { opacity: 0; transform: translateY(20px) scale(.97); }
-      to   { opacity: 1; transform: translateY(0) scale(1); }
-    }
-    .login-card.shake {
-      animation: shake .4s cubic-bezier(.36,.07,.19,.97);
-    }
-    @keyframes shake {
-      10%, 90% { transform: translateX(-3px); }
-      20%, 80% { transform: translateX(4px); }
-      30%, 50%, 70% { transform: translateX(-4px); }
-      40%, 60% { transform: translateX(4px); }
-    }
-
-    /* ── Logo ── */
-    .login-logo {
-      display: flex; align-items: center; gap: .6rem;
-      margin-bottom: 1.6rem;
-    }
-    .login-logo-icon {
-      width: 44px; height: 44px; border-radius: 12px;
-      background: linear-gradient(135deg, var(--primary), var(--primary-dark, var(--primary)));
-      display: flex; align-items: center; justify-content: center;
-      font-size: 1.3rem; box-shadow: 0 4px 16px rgba(var(--primary-rgb),.4);
-      flex-shrink: 0;
-    }
-    .login-logo-text h1 { font-size: 1.3rem; font-weight: 800; line-height: 1.1; }
-    .login-logo-text h1 span { color: var(--primary); }
-    .login-logo-text p { font-size: .72rem; color: var(--text-dim); margin-top: .1rem; letter-spacing: .04em; text-transform: uppercase; font-weight: 600; }
-
-    /* ── Alertes ── */
-    .login-alert {
-      border-radius: 10px; padding: .75rem 1rem;
-      font-size: .83rem; margin-bottom: 1.25rem;
-      display: flex; align-items: flex-start; gap: .5rem; line-height: 1.45;
-    }
-    .login-alert-icon { font-size: 1rem; flex-shrink: 0; margin-top: .05rem; }
-    .login-alert.error   { background: rgba(239,68,68,.1);  border: 1px solid rgba(239,68,68,.2);  color: #FCA5A5; }
-    .login-alert.warning { background: rgba(245,158,11,.1); border: 1px solid rgba(245,158,11,.2); color: #FCD34D; }
-    .login-alert.info    { background: rgba(59,130,246,.1); border: 1px solid rgba(59,130,246,.2); color: #93C5FD; }
-    .login-alert.locked  { background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.25); color: #FCA5A5; }
-
-    /* ── Compteur tentatives ── */
-    .attempts-bar {
-      margin-bottom: 1.25rem; padding: .7rem .9rem;
-      background: var(--surface-d); border-radius: 10px;
-      border: 1px solid var(--border);
-    }
-    .attempts-label {
-      display: flex; justify-content: space-between; align-items: center;
-      font-size: .75rem; color: var(--text-m); margin-bottom: .45rem;
-    }
-    .attempts-label strong { color: var(--warning); font-weight: 700; }
-    .attempts-track {
-      height: 4px; background: var(--surface-h); border-radius: 99px; overflow: hidden;
-    }
-    .attempts-fill {
-      height: 100%; border-radius: 99px;
-      background: linear-gradient(90deg, var(--success), var(--warning));
-      transition: width .4s ease, background .4s;
-    }
-    .attempts-fill.danger { background: linear-gradient(90deg, var(--warning), var(--error)); }
-
-    /* ── Countdown blocage ── */
-    .lock-countdown {
-      text-align: center; padding: 1.5rem 1rem;
-      color: var(--text-dim);
-    }
-    .lock-icon { font-size: 2.5rem; margin-bottom: .5rem; }
-    .lock-timer { font-size: 2rem; font-weight: 800; color: var(--error); letter-spacing: .04em; margin: .5rem 0; font-variant-numeric: tabular-nums; }
-    .lock-msg   { font-size: .82rem; line-height: 1.5; }
-
-    /* ── Champs ── */
-    .field { margin-bottom: 1rem; }
-    .field label {
-      display: block; font-size: .74rem; font-weight: 600;
-      color: var(--text-m); letter-spacing: .04em; text-transform: uppercase; margin-bottom: .4rem;
-    }
-    .field-inner { position: relative; }
-    .field input {
-      width: 100%; padding: .75rem 1rem;
-      background: var(--surface-d); border: 1px solid var(--border);
-      border-radius: 10px; color: var(--text);
-      font-size: .95rem; font-family: inherit;
-      outline: none; transition: border-color .2s, box-shadow .2s;
-    }
-    .field input:focus {
-      border-color: var(--primary);
-      box-shadow: 0 0 0 3px rgba(var(--primary-rgb), .15);
-    }
-    .field input.has-icon { padding-right: 2.75rem; }
-    .field input::placeholder { color: var(--text-dim); }
-    .field-icon {
-      position: absolute; right: .85rem; top: 50%; transform: translateY(-50%);
-      color: var(--text-dim); cursor: pointer; font-size: .9rem;
-      background: none; border: none; padding: 0; line-height: 1;
-      transition: color .15s;
-    }
-    .field-icon:hover { color: var(--primary); }
-
-    /* ── Options ligne ── */
-    .login-options {
-      display: flex; align-items: center; justify-content: space-between;
-      margin-bottom: 1.25rem; font-size: .8rem;
-    }
-    .remember-wrap { display: flex; align-items: center; gap: .4rem; cursor: pointer; color: var(--text-m); user-select: none; }
-    .remember-wrap input[type="checkbox"] { accent-color: var(--primary); width: 14px; height: 14px; cursor: pointer; }
-
-    /* ── Bouton ── */
-    .login-btn {
-      width: 100%; padding: .85rem;
-      background: var(--btn-primary); color: #fff;
-      border: none; border-radius: 11px; cursor: pointer;
-      font-size: .95rem; font-weight: 700; font-family: inherit;
-      transition: opacity .15s, transform .1s, box-shadow .15s;
-      box-shadow: 0 4px 16px rgba(var(--primary-rgb), .3);
-      display: flex; align-items: center; justify-content: center; gap: .5rem;
-    }
-    .login-btn:hover:not(:disabled) { opacity: .9; box-shadow: 0 6px 20px rgba(var(--primary-rgb), .4); }
-    .login-btn:active:not(:disabled) { transform: scale(.98); }
-    .login-btn:disabled { opacity: .6; cursor: not-allowed; }
-    .login-btn-spinner {
-      width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.3);
-      border-top-color: #fff; border-radius: 50%;
-      animation: spin .6s linear infinite; display: none;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-
-    /* ── Footer ── */
-    .login-footer {
-      margin-top: 1.5rem; padding-top: 1rem;
-      border-top: 1px solid var(--border);
-      text-align: center; font-size: .75rem; color: var(--text-dim);
-      display: flex; align-items: center; justify-content: center; gap: .35rem; flex-wrap: wrap;
-    }
-    .login-footer-dot { color: var(--border); }
-
-    /* ── Mode toggle (coin) ── */
-    .login-theme-row {
-      position: absolute; top: 1rem; right: 1rem;
-      display: flex; gap: .3rem;
-    }
-    .login-theme-btn {
-      width: 28px; height: 28px; border-radius: 8px;
-      background: var(--surface-d); border: 1px solid var(--border);
-      display: flex; align-items: center; justify-content: center;
-      cursor: pointer; font-size: .85rem; transition: background .15s;
-    }
-    .login-theme-btn:hover { background: var(--surface-h); }
-    .login-theme-btn.active { border-color: var(--primary); background: rgba(var(--primary-rgb),.1); }
-  </style>
+  <link rel="stylesheet" href="/admin/assets/login.css">
 </head>
 <body>
 
-<!-- Particules de fond -->
-<div class="login-particle" style="left:10%;width:180px;height:180px;animation-duration:18s;animation-delay:0s"></div>
-<div class="login-particle" style="left:55%;width:120px;height:120px;animation-duration:22s;animation-delay:5s"></div>
-<div class="login-particle" style="left:80%;width:80px; height:80px; animation-duration:15s;animation-delay:9s"></div>
-<div class="login-particle" style="left:30%;width:60px; height:60px; animation-duration:20s;animation-delay:3s"></div>
+<%- include('_icons') %>
 
-<div class="login-card" id="login-card">
+<%
+  const _maxAttempts    = typeof maxAttempts !== 'undefined' && maxAttempts ? maxAttempts : 5;
+  const _remaining      = typeof remaining   !== 'undefined' ? remaining : _maxAttempts;
+  const _blockedUntilMs = typeof blockedUntilMs !== 'undefined' ? blockedUntilMs : null;
+  const _locked         = typeof locked !== 'undefined' ? locked : null;
+  const _isLocked       = !!_locked || !!_blockedUntilMs;
+  const _isExpired      = typeof expired !== 'undefined' && expired;
+  // Le bandeau disait « session expirée » quelle que soit la raison. Sur un
+  // compte désactivé ou supprimé, cela envoie réessayer une connexion qui ne
+  // peut pas aboutir. `motif` porte la vraie raison quand il y en a une.
+  const _motif          = (typeof motif !== 'undefined' && motif)
+                          ? motif
+                          : 'Votre session a expiré. Reconnectez-vous pour continuer.';
+  const _username       = typeof username !== 'undefined' ? username : '';
+  const _showGauge      = !!error && !_isLocked && _remaining > 0 && _remaining <= 3;
+%>
 
-  <!-- Boutons thème -->
-  <div class="login-theme-row">
-    <button class="login-theme-btn" id="lt-dark"  onclick="setLoginMode('dark')"  title="Mode sombre">🌙</button>
-    <button class="login-theme-btn" id="lt-light" onclick="setLoginMode('light')" title="Mode clair">☀️</button>
-  </div>
+<main class="auth">
 
-  <!-- Logo -->
-  <div class="login-logo">
-    <div class="login-logo-icon">⚽</div>
-    <div class="login-logo-text">
-      <h1>Prono<span>Win</span></h1>
-      <p>Panel d'administration</p>
+  <!-- ══════════ PANNEAU DE MARQUE ══════════ -->
+  <section class="brand" id="brand" aria-hidden="true">
+    <div class="aurora"><i></i><i></i></div>
+    <div class="spotlight" id="spotlight"></div>
+
+    <header class="brand-head rise" style="--d:.05s">
+      <div class="mark"><svg class="ic" aria-hidden="true"><use href="#ic-ball"/></svg></div>
+      <div>
+        <div class="mark-name">Prono<b>Win</b></div>
+        <div class="mark-sub">Administration</div>
+      </div>
+    </header>
+
+    <div class="brand-body">
+      <div class="brand-texte">
+      <div class="pill rise" style="--d:.12s"><svg class="ic" aria-hidden="true"><use href="#ic-lock"/></svg> Espace administrateur</div>
+
+      <p class="brand-title rise" style="--d:.18s">Pilotez vos pronostics<br><em>en temps réel</em></p>
+      <p class="brand-lede rise" style="--d:.24s">
+        Le poste de commande de PronoWin : publication des pronostics, suivi des
+        abonnements premium, règlement des paris et santé de la plateforme.
+      </p>
+
+      <div class="caps">
+        <div class="cap rise" style="--d:.30s">
+          <span class="cap-ic"><svg class="ic" aria-hidden="true"><use href="#ic-dashboard"/></svg></span>
+          Statistiques et analyses avancées
+        </div>
+        <div class="cap rise" style="--d:.36s">
+          <span class="cap-ic"><svg class="ic" aria-hidden="true"><use href="#ic-users"/></svg></span>
+          Gestion des comptes et des abonnements
+        </div>
+        <div class="cap rise" style="--d:.42s">
+          <span class="cap-ic"><svg class="ic" aria-hidden="true"><use href="#ic-ball"/></svg></span>
+          Publication et règlement des pronostics
+        </div>
+        <div class="cap rise" style="--d:.48s">
+          <span class="cap-ic"><svg class="ic" aria-hidden="true"><use href="#ic-key"/></svg></span>
+          Accès multi-admins à permissions fines
+        </div>
+      </div>
+      </div>
+
+      <%# L'aperçu du panneau (2 décembre 2026) : une illustration, des lignes à
+          la place du texte et aucun chiffre — rien qui passe pour une donnée. %>
+      <div class="apercu rise" style="--d:.3s">
+        <div class="ap-carte ap-principale">
+          <div class="ap-tete">
+            <span class="ap-pastille"><svg class="ic" aria-hidden="true"><use href="#ic-ball"/></svg></span>
+            <b>Pronostic</b>
+            <span class="ap-etat ap-etat--ok">Publié</span>
+          </div>
+          <div class="ap-duel">
+            <span class="ap-blason"></span><span class="ap-l ap-l--fort w85"></span>
+            <span class="ap-vs">–</span>
+            <span class="ap-l ap-l--fort w85"></span><span class="ap-blason ap-blason--b"></span>
+          </div>
+          <div class="ap-marche">
+            <div><span class="ap-l w70"></span><span class="ap-l w45"></span></div>
+            <span class="ap-cote"></span>
+          </div>
+          <div class="ap-barres"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+
+        <div class="ap-carte ap-premium">
+          <div class="ap-tete">
+            <span class="ap-pastille"><svg class="ic" aria-hidden="true"><use href="#ic-crown"/></svg></span>
+            <b>Premium</b>
+          </div>
+          <svg class="ap-courbe" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true">
+            <path class="ap-aire" d="M2 34 C 22 30, 30 24, 46 25 S 74 14, 88 13 S 108 6, 118 4 L 118 40 L 2 40 Z"/>
+            <path d="M2 34 C 22 30, 30 24, 46 25 S 74 14, 88 13 S 108 6, 118 4"/>
+          </svg>
+        </div>
+
+        <div class="ap-carte ap-regles">
+          <div class="ap-tete">
+            <span class="ap-pastille"><svg class="ic" aria-hidden="true"><use href="#ic-check-circle"/></svg></span>
+            <b>Paris réglés</b>
+          </div>
+          <div class="ap-lignes">
+            <div class="ap-ligne"><span class="ap-point ap-point--ok"><svg class="ic" aria-hidden="true"><use href="#ic-check"/></svg></span><span class="ap-l w70"></span></div>
+            <div class="ap-ligne"><span class="ap-point ap-point--ok"><svg class="ic" aria-hidden="true"><use href="#ic-check"/></svg></span><span class="ap-l w55"></span></div>
+            <div class="ap-ligne"><span class="ap-point ap-point--ko"><svg class="ic" aria-hidden="true"><use href="#ic-x"/></svg></span><span class="ap-l w45"></span></div>
+          </div>
+        </div>
+      </div>
     </div>
-  </div>
 
-  <%
-    const _remaining      = typeof remaining !== 'undefined' ? remaining : 5;
-    const _maxAttempts    = 5;
-    const _blockedUntilMs = typeof blockedUntilMs !== 'undefined' ? blockedUntilMs : null;
-    const _isLocked       = !!locked || !!_blockedUntilMs;
-    const _isExpired      = typeof expired !== 'undefined' && expired;
-    const _username       = typeof username !== 'undefined' ? username : '';
-  %>
+    <footer class="brand-foot rise" style="--d:.56s">
+      <span class="assur"><svg class="ic" aria-hidden="true"><use href="#ic-clipboard"/></svg> Actions journalisées</span>
+      <span class="assur"><svg class="ic" aria-hidden="true"><use href="#ic-clock"/></svg> Session à expiration</span>
+      <span class="assur"><svg class="ic" aria-hidden="true"><use href="#ic-lock"/></svg> Tentatives limitées</span>
+    </footer>
+  </section>
 
-  <!-- Alerte session expirée -->
-  <% if (_isExpired && !_isLocked && !error) { %>
-  <div class="login-alert info">
-    <span class="login-alert-icon">⏰</span>
-    <span>Votre session a expiré. Reconnectez-vous pour continuer.</span>
-  </div>
-  <% } %>
+  <!-- ══════════ PANNEAU DE CONNEXION ══════════ -->
+  <section class="panel" id="panel">
 
-  <!-- Alerte erreur identifiants -->
-  <% if (error && !_isLocked) { %>
-  <div class="login-alert error" id="login-error-box">
-    <span class="login-alert-icon">⚠️</span>
-    <div>
-      <%= error %>
-      <% if (_remaining > 0 && _remaining <= 3) { %>
-      <div style="margin-top:.3rem;font-size:.78rem;opacity:.85">
-        ⚡ Il vous reste <strong><%= _remaining %> tentative<%= _remaining > 1 ? 's' : '' %></strong> avant blocage temporaire.
+    <div class="panel-top">
+      <div class="panel-logo">
+        <div class="mark"><svg class="ic" aria-hidden="true"><use href="#ic-ball"/></svg></div>
+        <div class="mark-name">Prono<b>Win</b></div>
+      </div>
+      <button type="button" class="mode-btn" id="mode-btn" onclick="basculerTheme()"
+              aria-pressed="false" aria-label="Basculer entre le thème sombre et le thème clair">
+        <svg class="ic ic-moon" aria-hidden="true"><use href="#ic-moon"/></svg>
+        <svg class="ic ic-sun"  aria-hidden="true"><use href="#ic-sun"/></svg>
+      </button>
+    </div>
+
+    <div class="form-wrap">
+
+      <% const _etape2fa = typeof etape2fa !== 'undefined' && etape2fa; %>
+      <div class="form-head rise" style="--d:.1s">
+        <div class="form-badge" aria-hidden="true">
+          <svg class="ic" aria-hidden="true"><use href="<%= _etape2fa ? '#ic-key' : '#ic-lock' %>"/></svg>
+        </div>
+        <% if (_etape2fa) { %>
+        <h1>Vérification en deux étapes</h1>
+        <p>Saisissez le code affiché par votre application d'authentification, ou un code de secours.</p>
+        <% } else { %>
+        <h1>Bon retour</h1>
+        <p>Connectez-vous pour accéder au panneau d'administration.</p>
+        <% } %>
+      </div>
+
+      <% if (_isExpired && !_isLocked && !error) { %>
+      <div class="note note-info rise" style="--d:.16s" role="status">
+        <svg class="ic" aria-hidden="true"><use href="#ic-clock"/></svg>
+        <span><%= _motif %></span>
       </div>
       <% } %>
-    </div>
-  </div>
-  <% } %>
 
-  <!-- Barre visuelle des tentatives (si < max et erreur) -->
-  <% if (error && !_isLocked && _remaining <= 3 && _remaining > 0) { %>
-  <div class="attempts-bar">
-    <div class="attempts-label">
-      <span>Tentatives restantes</span>
-      <strong><%= _remaining %> / <%= _maxAttempts %></strong>
-    </div>
-    <div class="attempts-track">
-      <div class="attempts-fill <%= _remaining <= 1 ? 'danger' : '' %>"
-           style="width:<%= Math.round((_remaining / _maxAttempts) * 100) %>%"></div>
-    </div>
-  </div>
-  <% } %>
-
-  <!-- État bloqué : countdown -->
-  <% if (_isLocked) { %>
-  <div class="login-alert locked">
-    <span class="login-alert-icon">🔒</span>
-    <div>Trop de tentatives échouées. Accès temporairement bloqué.</div>
-  </div>
-  <div class="lock-countdown">
-    <div class="lock-icon">🔐</div>
-    <div class="lock-timer" id="lock-timer">—:——</div>
-    <div class="lock-msg">Réessayez une fois le compte débloqué.<br><small style="opacity:.7">Le blocage se lève automatiquement.</small></div>
-  </div>
-  <% } %>
-
-  <!-- Formulaire (masqué si bloqué) -->
-  <% if (!_isLocked) { %>
-  <form method="POST" action="/admin/login" id="login-form" autocomplete="on">
-
-    <div class="field">
-      <label for="username">Identifiant</label>
-      <div class="field-inner">
-        <input type="text" id="username" name="username"
-               value="<%= _username %>"
-               placeholder="admin ou sous-admin"
-               required autofocus autocomplete="username"
-               class="has-icon">
-        <span class="field-icon">👤</span>
+      <% if (error && !_isLocked) { %>
+      <div class="note note-err rise" style="--d:.16s" role="alert">
+        <svg class="ic" aria-hidden="true"><use href="#ic-alert"/></svg>
+        <div>
+          <%= error %>
+          <% if (_remaining > 0 && _remaining <= 3) { %>
+          <div class="note-suite">
+            Il vous reste <strong><%= _remaining %> tentative<%= _remaining > 1 ? 's' : '' %></strong> avant blocage.
+          </div>
+          <% } %>
+        </div>
       </div>
-    </div>
+      <% } %>
 
-    <div class="field">
-      <label for="password">Mot de passe</label>
-      <div class="field-inner">
-        <input type="password" id="password" name="password"
-               placeholder="••••••••"
-               required autocomplete="current-password"
-               class="has-icon">
-        <button type="button" class="field-icon" id="pwd-toggle" title="Afficher / masquer" onclick="togglePwd()" tabindex="-1">
-          👁
+      <% if (_showGauge) { %>
+      <%# Le maximum vient du serveur (settings.json → loginMaxAttempts). La
+          version précédente l'écrivait « 5 » en dur : dès qu'un administrateur
+          changeait le réglage, la jauge affichait un rapport faux. %>
+      <div class="gauge rise" style="--d:.22s">
+        <div class="gauge-top">
+          <span>Tentatives restantes</span>
+          <b class="<%= _remaining <= 1 ? 'hot' : '' %>"><%= _remaining %> / <%= _maxAttempts %></b>
+        </div>
+        <div class="gauge-track">
+          <div class="gauge-fill <%= _remaining <= 1 ? 'hot' : '' %>"
+               style="width:<%= Math.round((_remaining / _maxAttempts) * 100) %>%"></div>
+        </div>
+      </div>
+      <% } %>
+
+      <% if (_isLocked) { %>
+      <div class="lock rise" style="--d:.16s" role="alert">
+        <div class="lock-ic"><svg class="ic" aria-hidden="true"><use href="#ic-lock"/></svg></div>
+        <div class="lock-timer" id="lock-timer">—:——</div>
+        <p class="lock-msg">
+          <%# Le serveur calcule un message avec le délai réel ; l'ancienne vue
+              le recevait puis l'ignorait au profit d'un texte figé. %>
+          <%= _locked || 'Trop de tentatives échouées.' %><br>L'accès se débloque automatiquement.
+        </p>
+      </div>
+      <% } %>
+
+      <% if (!_isLocked && _etape2fa) { %>
+      <%# Seconde étape : le mot de passe est vérifié, aucune session n'est
+          ouverte tant que ce code ne l'est pas (constat A1). %>
+      <form method="POST" action="/admin/login/2fa" id="code-form" autocomplete="off">
+        <div class="field rise" style="--d:.22s">
+          <label for="code">Code de vérification</label>
+          <div class="control">
+            <span class="lead"><svg class="ic" aria-hidden="true"><use href="#ic-lock"/></svg></span>
+            <input type="text" id="code" name="code" inputmode="numeric" autocomplete="one-time-code"
+                   placeholder="123 456" required autofocus maxlength="12">
+          </div>
+        </div>
+        <button type="submit" class="submit rise" style="--d:.3s">
+          <span><%= uiText("Vérifier") %></span>
+          <svg class="ic arrow" aria-hidden="true"><use href="#ic-arrow-right"/></svg>
         </button>
-      </div>
+        <p class="recommencer"><a href="/admin/login">← Recommencer la connexion</a></p>
+      </form>
+      <% } %>
+
+      <% if (!_isLocked && !_etape2fa) { %>
+      <form method="POST" action="/admin/login" id="login-form" autocomplete="on">
+
+        <div class="field rise" style="--d:<%= _showGauge ? '.28s' : '.22s' %>">
+          <label for="username">Identifiant</label>
+          <div class="control">
+            <span class="lead"><svg class="ic" aria-hidden="true"><use href="#ic-user"/></svg></span>
+            <input type="text" id="username" name="username" value="<%= _username %>"
+                   placeholder="admin ou sous-admin" required autocomplete="username"
+                   <%= _username ? '' : 'autofocus' %>>
+          </div>
+        </div>
+
+        <div class="field rise" style="--d:<%= _showGauge ? '.34s' : '.28s' %>">
+          <label for="password">Mot de passe</label>
+          <div class="control">
+            <span class="lead"><svg class="ic" aria-hidden="true"><use href="#ic-lock"/></svg></span>
+            <input type="password" id="password" name="password" class="with-action"
+                   placeholder="Votre mot de passe" required autocomplete="current-password"
+                   <%= _username ? 'autofocus' : '' %>>
+            <button type="button" class="action" id="pwd-toggle" onclick="basculerMotDePasse()"
+                    aria-pressed="false" aria-label="Afficher le mot de passe">
+              <svg class="ic" aria-hidden="true"><use href="#ic-eye" id="pwd-icon"/></svg>
+            </button>
+          </div>
+          <p class="capslock" id="capslock" role="status">
+            <svg class="ic" aria-hidden="true"><use href="#ic-alert"/></svg> Verrouillage majuscules activé
+          </p>
+        </div>
+
+        <label class="remember rise" style="--d:<%= _showGauge ? '.40s' : '.34s' %>">
+          <input type="checkbox" name="remember" value="1">
+          <span class="box"><svg class="ic" aria-hidden="true"><use href="#ic-check"/></svg></span>
+          Se souvenir de moi pendant 30 jours
+        </label>
+
+        <button type="submit" class="submit rise" id="submit-btn" style="--d:<%= _showGauge ? '.46s' : '.40s' %>">
+          <span class="spinner" id="spinner"></span>
+          <span id="btn-label"><%= uiText("Se connecter") %></span>
+          <svg class="ic arrow" id="btn-arrow" aria-hidden="true"><use href="#ic-arrow-right"/></svg>
+        </button>
+
+      </form>
+      <% } %>
     </div>
 
-    <div class="login-options">
-      <label class="remember-wrap">
-        <input type="checkbox" name="remember" value="1"> Se souvenir de moi (30 j)
-      </label>
-    </div>
-
-    <button type="submit" class="login-btn" id="submit-btn">
-      <span class="login-btn-spinner" id="btn-spinner"></span>
-      <span id="btn-label">Se connecter →</span>
-    </button>
-
-  </form>
-  <% } %>
-
-  <div class="login-footer">
-    <span>PronoWin Admin</span>
-    <span class="login-footer-dot">·</span>
-    <span>Accès réservé</span>
-    <span class="login-footer-dot">·</span>
-    <span id="footer-time"></span>
-  </div>
-</div>
+    <footer class="panel-foot">
+      <span>PronoWin Admin</span>
+      <span class="sep">·</span>
+      <span>Accès réservé</span>
+      <span class="sep">·</span>
+      <span id="clock"></span>
+    </footer>
+  </section>
+</main>
 
 <script>
-/* ── Thème ── */
-function setLoginMode(mode) {
-  const h = document.getElementById('login-html');
-  if (mode === 'light') h.classList.add('light'); else h.classList.remove('light');
-  localStorage.setItem('pw_mode', mode);
-  _updateModeBtn(mode);
-}
-function _updateModeBtn(mode) {
-  document.getElementById('lt-dark') ?.classList.toggle('active', mode === 'dark');
-  document.getElementById('lt-light')?.classList.toggle('active', mode === 'light');
-}
-_updateModeBtn(localStorage.getItem('pw_mode') || 'dark');
+(function () {
+  'use strict';
 
-/* ── Toggle mot de passe ── */
-function togglePwd() {
-  const inp = document.getElementById('password');
-  const btn = document.getElementById('pwd-toggle');
-  if (!inp) return;
-  const shown = inp.type === 'text';
-  inp.type = shown ? 'password' : 'text';
-  btn.textContent = shown ? '👁' : '🙈';
-}
+  const reduit = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/* ── Soumission avec feedback ── */
-const form      = document.getElementById('login-form');
-const submitBtn = document.getElementById('submit-btn');
-const spinner   = document.getElementById('btn-spinner');
-const btnLabel  = document.getElementById('btn-label');
-if (form) {
-  form.addEventListener('submit', function() {
-    if (submitBtn) {
-      submitBtn.disabled    = true;
-      spinner.style.display = 'block';
-      btnLabel.textContent  = 'Connexion…';
+  /* ── Thème ──────────────────────────────────────────────────────────────
+     Un seul bouton à deux états plutôt que deux boutons dont un seul est
+     pertinent à la fois : l'état courant se lit dans `aria-pressed`, et le
+     libellé annonce l'action à venir. */
+  const racine  = document.getElementById('login-html');
+  const modeBtn = document.getElementById('mode-btn');
+
+  function appliquerTheme(mode) {
+    racine.classList.toggle('light', mode === 'light');
+    modeBtn.setAttribute('aria-pressed', String(mode === 'light'));
+    modeBtn.setAttribute('aria-label',
+      mode === 'light' ? 'Passer au thème sombre' : 'Passer au thème clair');
+    document.querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', mode === 'light' ? '#F1F4FB' : '#0A0E1A');
+  }
+  window.basculerTheme = function () {
+    const suivant = racine.classList.contains('light') ? 'dark' : 'light';
+    localStorage.setItem('pw_mode', suivant);
+    appliquerTheme(suivant);
+  };
+  appliquerTheme(localStorage.getItem('pw_mode') || 'dark');
+
+  /* ── Afficher / masquer le mot de passe ─────────────────────────────────
+     L'ancienne version faisait `btn.textContent = '👁'`, ce qui remplaçait le
+     SVG du bouton par du texte : après le premier clic, l'icône n'existait
+     plus. On change la cible du <use>, le bouton reste intact. */
+  const champMdp = document.getElementById('password');
+  window.basculerMotDePasse = function () {
+    if (!champMdp) return;
+    const bouton  = document.getElementById('pwd-toggle');
+    const icone   = document.getElementById('pwd-icon');
+    const visible = champMdp.type === 'text';
+    champMdp.type = visible ? 'password' : 'text';
+    icone.setAttribute('href', visible ? '#ic-eye' : '#ic-eye-off');
+    bouton.setAttribute('aria-pressed', String(!visible));
+    bouton.setAttribute('aria-label', visible ? 'Afficher le mot de passe' : 'Masquer le mot de passe');
+    champMdp.focus({ preventScroll: true });
+  };
+
+  /* ── Verrouillage majuscules ────────────────────────────────────────────
+     La cause n°1 d'un « identifiants incorrects » sur un mot de passe pourtant
+     connu. Le signaler évite d'user les tentatives avant blocage. */
+  const alerteCaps = document.getElementById('capslock');
+  if (champMdp && alerteCaps) {
+    const verifier = e => {
+      if (typeof e.getModifierState !== 'function') return;
+      alerteCaps.classList.toggle('on', e.getModifierState('CapsLock'));
+    };
+    champMdp.addEventListener('keydown', verifier);
+    champMdp.addEventListener('keyup', verifier);
+    champMdp.addEventListener('blur', () => alerteCaps.classList.remove('on'));
+  }
+
+  /* ── Soumission ─────────────────────────────────────────────────────────
+     Le bouton se verrouille pour empêcher le double envoi ; la flèche cède la
+     place au rouet. */
+  const form = document.getElementById('login-form');
+  if (form) {
+    form.addEventListener('submit', function () {
+      const btn = document.getElementById('submit-btn');
+      if (!btn || btn.disabled) return;
+      btn.disabled = true;
+      document.getElementById('spinner').style.display = 'block';
+      document.getElementById('btn-arrow').style.display = 'none';
+      document.getElementById('btn-label').textContent = 'Connexion…';
+    });
+  }
+
+  /* ── Halo suivant le pointeur ───────────────────────────────────────────
+     Décoratif : réservé aux pointeurs fins et désactivé si l'utilisateur a
+     demandé moins d'animations. */
+  const brand = document.getElementById('brand');
+  const halo  = document.getElementById('spotlight');
+  if (brand && halo && !reduit && window.matchMedia('(pointer: fine)').matches) {
+    brand.addEventListener('pointermove', function (e) {
+      const r = brand.getBoundingClientRect();
+      halo.style.setProperty('--sx', ((e.clientX - r.left) / r.width * 100) + '%');
+      halo.style.setProperty('--sy', ((e.clientY - r.top) / r.height * 100) + '%');
+      halo.style.opacity = '1';
+    });
+    brand.addEventListener('pointerleave', () => { halo.style.opacity = '0'; });
+  }
+
+  /* ── Horloge ────────────────────────────────────────────────────────────
+     `setTimeout` recalé sur la seconde suivante plutôt qu'un intervalle fixe,
+     qui dérive et fait sauter des secondes. */
+  const horloge = document.getElementById('clock');
+  (function tic() {
+    if (horloge) {
+      horloge.textContent = new Date().toLocaleTimeString('fr-FR',
+        { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     }
-  });
-}
+    setTimeout(tic, 1000 - (Date.now() % 1000));
+  })();
 
-/* ── Shake sur erreur ── */
-<% if (error && !_isLocked) { %>
-(function() {
-  const card = document.getElementById('login-card');
-  if (card) {
-    card.classList.add('shake');
-    card.addEventListener('animationend', () => card.classList.remove('shake'), { once: true });
-  }
-})();
-<% } %>
+  <% if (error && !_isLocked) { %>
+  /* ── Secousse sur erreur ── */
+  (function () {
+    const el = document.getElementById('panel');
+    if (!el || reduit) return;
+    el.classList.add('shake');
+    el.addEventListener('animationend', () => el.classList.remove('shake'), { once: true });
+  })();
+  <% } %>
 
-/* ── Countdown blocage ── */
-<% if (_isLocked && _blockedUntilMs) { %>
-(function() {
-  const el  = document.getElementById('lock-timer');
-  const end = <%= _blockedUntilMs %>;
-  function tick() {
-    const left = Math.max(0, end - Date.now());
-    if (left === 0) { if (el) el.textContent = '00:00'; setTimeout(() => location.reload(), 800); return; }
-    const m = String(Math.floor(left / 60000)).padStart(2, '0');
-    const s = String(Math.floor((left % 60000) / 1000)).padStart(2, '0');
-    if (el) el.textContent = m + ':' + s;
-    setTimeout(tick, 1000);
-  }
-  tick();
-})();
-<% } else if (_isLocked) { %>
-(function() {
-  const el = document.getElementById('lock-timer');
-  if (el) el.textContent = '15:00';
-})();
-<% } %>
-
-/* ── Horloge footer ── */
-(function() {
-  const el = document.getElementById('footer-time');
-  function tick() {
-    if (el) el.textContent = new Date().toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit', second:'2-digit' });
-    setTimeout(tick, 1000);
-  }
-  tick();
+  <% if (_isLocked) { %>
+  /* ── Compte à rebours du blocage ── */
+  (function () {
+    const el  = document.getElementById('lock-timer');
+    const fin = <%= _blockedUntilMs || 'null' %>;
+    if (!el) return;
+    if (!fin) { el.textContent = '--:--'; return; }
+    (function tic() {
+      const reste = Math.max(0, fin - Date.now());
+      if (reste === 0) { el.textContent = '00:00'; setTimeout(() => location.reload(), 800); return; }
+      const m = String(Math.floor(reste / 60000)).padStart(2, '0');
+      const s = String(Math.floor((reste % 60000) / 1000)).padStart(2, '0');
+      el.textContent = m + ':' + s;
+      setTimeout(tic, 1000 - (Date.now() % 1000));
+    })();
+  })();
+  <% } %>
 })();
 </script>
 </body>
